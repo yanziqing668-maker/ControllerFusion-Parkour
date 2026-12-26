@@ -1,0 +1,27 @@
+{
+  "name": "ControllerFusion.EditorTests",
+  "rootNamespace": "ControllerFusion.Tests",
+  "references": [
+    "ControllerFusion.Runtime",
+    "ControllerFusion.Challenge",
+    "ControllerFusion.Course",
+    "ControllerFusion.Animation",
+    "ControllerFusion.Camera",
+    "ControllerFusion.Effects",
+    "ControllerFusion.Bootstrap"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false,
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

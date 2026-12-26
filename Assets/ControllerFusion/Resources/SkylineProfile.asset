@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfad027e95e502941b5d0f901cfe532f, type: 3}
+  m_Name: SkylineProfile
+  m_EditorClassIdentifier: 
+  beam: 87
+  step: 104
+  rail: 118
+  edge: 130
+  gap: 3.5
+  vault: 23.5
+  upperBeam: 19
+  upperRail: 49
+  zoneLength: 20
+  turnRate: 135
+  ribbonExit: 0.74
+  spireExit: 0.7
+  weaveExit: 0.91

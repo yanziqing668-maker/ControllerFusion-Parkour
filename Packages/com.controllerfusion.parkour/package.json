@@ -1,0 +1,12 @@
+{
+  "name": "com.controllerfusion.parkour",
+  "version": "0.2.0",
+  "displayName": "ControllerFusion Parkour",
+  "description": "A Rigidbody-based third-person character controller with climbing, vaulting, hanging, wall running and wall jumping.",
+  "unity": "2022.3",
+  "dependencies": {
+    "com.unity.inputsystem": "1.7.0",
+    "com.unity.modules.animation": "1.0.0",
+    "com.unity.modules.physics": "1.0.0"
+  }
+}

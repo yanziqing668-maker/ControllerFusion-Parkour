@@ -1,0 +1,11 @@
+{
+  "name": "ControllerFusion.Effects",
+  "rootNamespace": "ControllerFusion.Samples",
+  "references": [
+    "ControllerFusion.Runtime",
+    "ControllerFusion.Animation",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
+  ],
+  "autoReferenced": true
+}

@@ -1,0 +1,10 @@
+{
+  "name": "ControllerFusion.Bootstrap",
+  "rootNamespace": "ControllerFusion.Samples",
+  "references": [
+    "ControllerFusion.Runtime",
+    "ControllerFusion.Animation",
+    "ControllerFusion.Camera",
+    "ControllerFusion.Course"
+  ]
+}

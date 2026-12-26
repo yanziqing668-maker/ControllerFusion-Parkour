@@ -1,0 +1,9 @@
+{
+  "name": "ControllerFusion.Course",
+  "rootNamespace": "ControllerFusion.Samples",
+  "references": [
+    "ControllerFusion.Runtime",
+    "ControllerFusion.Challenge"
+  ],
+  "autoReferenced": true
+}

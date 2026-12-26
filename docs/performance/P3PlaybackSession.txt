@@ -1,0 +1,8 @@
+attached pass
+F7 pass
+F5 stable pass
+F5 dynamic pass
+F4 original pass
+F4 flow pass
+dispose pass
+release sampler pass

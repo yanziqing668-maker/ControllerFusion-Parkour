@@ -1,0 +1,12 @@
+{
+  "name": "ControllerFusion.Camera",
+  "rootNamespace": "ControllerFusion.Samples",
+  "references": [
+    "ControllerFusion.Runtime",
+    "ControllerFusion.Animation",
+    "ControllerFusion.Effects",
+    "ControllerFusion.Course",
+    "Cinemachine"
+  ],
+  "autoReferenced": true
+}

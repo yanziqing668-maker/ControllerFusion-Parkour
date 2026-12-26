@@ -1,0 +1,6 @@
+{
+  "name": "ControllerFusion.Editor",
+  "rootNamespace": "ControllerFusion.Editor",
+  "references": ["ControllerFusion.Runtime", "Unity.InputSystem"],
+  "includePlatforms": ["Editor"]
+}

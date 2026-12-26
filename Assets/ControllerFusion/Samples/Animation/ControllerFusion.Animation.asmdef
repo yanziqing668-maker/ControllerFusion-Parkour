@@ -1,0 +1,9 @@
+{
+  "name": "ControllerFusion.Animation",
+  "rootNamespace": "ControllerFusion.Samples",
+  "references": [
+    "ControllerFusion.Runtime",
+    "Kybernetik.Animancer"
+  ],
+  "autoReferenced": true
+}

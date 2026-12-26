@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 512" role="img" aria-labelledby="title desc">
+  <title id="title">ControllerFusion 单角色运行流程</title>
+  <desc id="desc">按键传入 ParkourSession。Runtime 控制运动，Animation 选择和校正姿态，Course 调用 Challenge。Camera 接收轨迹和 Effects 反馈。</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#93b8d3"/></marker>
+    <style>
+      text{font-family:system-ui,'Microsoft YaHei',sans-serif;fill:#eef5ff}
+      .id{font:600 14px monospace;letter-spacing:2px;fill:#80e7ea}
+      .name{font-size:23px;font-weight:700}
+      .note{font-size:16px;fill:#c6d9e9}
+      .wire{stroke:#93b8d3;stroke-width:2;fill:none;marker-end:url(#a)}
+      .node{fill:#152c46;stroke:#385b78;stroke-width:1.5}
+    </style>
+  </defs>
+  <rect width="1060" height="512" rx="18" fill="#0b192e"/>
+  <text x="36" y="43" class="id">CONTROLLERFUSION  /  PLAY SESSION</text>
+  <text x="1024" y="43" text-anchor="end" class="note">单角色运行流程  ·  箭头表示调用或数据传递</text>
+  <rect x="36" y="72" width="270" height="86" rx="10" class="node"/>
+  <text x="56" y="107" class="name">FusionLabOverlay</text>
+  <text x="56" y="136" class="note">场景入口  ·  按键与 HUD</text>
+  <path d="M306 115H390" class="wire"/>
+  <rect x="394" y="72" width="630" height="86" rx="10" fill="#123748" stroke="#44d2da" stroke-width="1.5"/>
+  <text x="414" y="107" class="name">Bootstrap  /  ParkourSession</text>
+  <text x="414" y="136" class="note">创建播放会话与镜头  ·  首次选路线时创建赛道  ·  退出时逆序释放</text>
+  <path d="M540 158V209" class="wire"/><path d="M883 158V209" class="wire"/>
+  <path d="M320 269H384" class="wire"/><path d="M178 325V389" class="wire"/>
+  <path d="M530 447H671" class="wire"/><path d="M882 325V389" class="wire"/>
+  <g class="node">
+    <rect x="36" y="213" width="284" height="112" rx="10"/>
+    <rect x="388" y="213" width="284" height="112" rx="10"/>
+    <rect x="740" y="213" width="284" height="112" rx="10"/>
+    <rect x="36" y="393" width="494" height="89" rx="10"/>
+    <rect x="675" y="393" width="349" height="89" rx="10"/>
+  </g>
+  <text x="56" y="248" class="name">Runtime</text>
+  <text x="56" y="278" class="note">状态机决定动作</text><text x="56" y="303" class="note">RigidbodyMotor 提交运动</text>
+  <text x="408" y="248" class="name">Animation</text>
+  <text x="408" y="278" class="note">动作选择与混合</text><text x="408" y="303" class="note">脚底、骨盆与贴墙手臂对齐</text>
+  <text x="760" y="248" class="name">Course → Challenge</text>
+  <text x="760" y="278" class="note">场景坐标与规则快照</text><text x="760" y="303" class="note">起表、判负、分路线纪录</text>
+  <text x="56" y="429" class="name">Effects</text><text x="56" y="459" class="note">速度、抓杆、落地  ·  粒子、音效与屏幕效果</text>
+  <text x="695" y="429" class="name">Camera</text><text x="695" y="459" class="note">轨迹引导、避障与动态构图</text>
+  <text x="192" y="363" class="note">运动快照</text><text x="896" y="363" class="note">弧线采样</text>
+  <text x="602" y="435" text-anchor="middle" class="note">赛道反馈</text>
+</svg>
