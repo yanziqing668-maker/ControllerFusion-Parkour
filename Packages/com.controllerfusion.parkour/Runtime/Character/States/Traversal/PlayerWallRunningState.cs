@@ -236,25 +236,21 @@ namespace ControllerFusion
         {
             bool drive = coast && elapsed >= .35f && stateMachine.Player.Input.SprintHeld &&
                 Vector3.Dot(velocity, contact.Tangent) >= 6f;
-            stateMachine.ChangeState(stateMachine.FallingState);
             if (drive)
             {
-                stateMachine.FallingState.BeginRunout(contact.Tangent);
                 var player = stateMachine.Player;
                 var launch=contact.Surface.DepartureVelocity;
                 if (launch.sqrMagnitude>0 && Vector3.Dot(launch,contact.Tangent)>0)
-                {
-                    stateMachine.Player.Motor.Execute(MotionCommand.SetVelocity(launch));
-                    return;
-                }
+                    velocity = launch;
                 // Short landings keep their line. A clear deep exit gets a push away from the wall.
-                if (!Physics.Raycast(player.Motion.Position + Vector3.up * .1f, Vector3.down, 4f,
+                else if (!Physics.Raycast(player.Motion.Position + Vector3.up * .1f, Vector3.down, 4f,
                     player.LayerData.GroundLayer, QueryTriggerInteraction.Ignore) &&
                     !Physics.SphereCast(player.Motion.Position + Vector3.up, .28f, contact.Normal,
                         out _, 1.1f, player.LayerData.GroundLayer, QueryTriggerInteraction.Ignore))
                     velocity += contact.Normal * 3.2f;
             }
-            stateMachine.Player.Motor.Execute(MotionCommand.SetVelocity(velocity));
+            stateMachine.FallingState.Launch(velocity);
+            if (drive) stateMachine.FallingState.BeginRunout(contact.Tangent);
         }
     }
 }

@@ -45,10 +45,8 @@ namespace ControllerFusion.Samples
             // The generated colliders and their cues must use the same snapshot until disposal.
             skylineProfile = Resources.Load<SkylineProfile>("SkylineProfile");
             layout = skylineProfile ? skylineProfile.Capture() : SkylineLayout.Default;
-            ground = LayerMask.NameToLayer("environment");
-            if (ground < 0) ground = 6;
             circuitRoot = new GameObject("Skyline circuit");
-            circuitRoot.transform.position = new Vector3(2200, 6, 0);
+            circuitRoot.transform.position = new Vector3(CircuitOrigin, 6, 0);
             BuildSkyline();
             Deck(-8,SkylineLayout.LaunchEnd,0,10);
             Mark(Block("Launch",0,.01f,SkylineLayout.LaunchEnd-2.5f,10,.015f,.62f),Gold);
@@ -56,6 +54,7 @@ namespace ControllerFusion.Samples
             Pole(new Vector3(0,0,45));
             BuildApproach();
             BuildRibbon();
+            BuildMegastructures();
             BatchGuides(circuitRoot.transform);
         }
 
@@ -65,10 +64,24 @@ namespace ControllerFusion.Samples
             pole.GetComponent<Collider>().isTrigger=true;
             var handle=pole.AddComponent<SwingBar>();
             handle.Vertical=handle.FreeSwing=true;
-            Tint(pole,Color.magenta);
+            PaintGrip(pole,true);
         }
 
         private Material skylineMaterial;
+
+        // Skyline uses the otherwise unused opaque tint alpha to select a surface treatment.
+        private void PaintGrip(GameObject bar,bool upright=false)
+        {
+            if (!skylineMaterial) { Tint(bar,Color.magenta); return; }
+            bar.GetComponent<Renderer>().sharedMaterial=skylineMaterial;
+            Tint(bar,new Color(1,.12f,.76f,upright ? .73f : .70f));
+        }
+
+        private void PaintDeck(GameObject deck)
+        {
+            if (skylineMaterial) deck.GetComponent<Renderer>().sharedMaterial=skylineMaterial;
+            Tint(deck,new Color(.34f,.44f,.60f,.77f));
+        }
 
         private void BuildSkyline()
         {
@@ -104,7 +117,7 @@ namespace ControllerFusion.Samples
             bar.GetComponent<Collider>().isTrigger = true;
             var swing=bar.AddComponent<SwingBar>();
             swing.FreeSwing=true;
-            Tint(bar, Color.magenta);
+            PaintGrip(bar);
             for (int s=-1; s<=1; s+=2)
                 Tint(Block("Mast", 4.5f*s, (y-7)/2, z, .18f, y+7, .18f), Ice);
             return swing;
@@ -114,8 +127,7 @@ namespace ControllerFusion.Samples
         {
             float mid = (to + from)/2;
             var deck = Block("Deck", 0, top-1, mid, width, 2, to-from);
-            if (skylineMaterial) deck.GetComponent<Renderer>().sharedMaterial = skylineMaterial;
-            Tint(deck, new Color(.32f,.42f,.56f));
+            PaintDeck(deck);
             for (int s=-1; s<=1; s+=2)
                 Mark(Block("Edge", s*(width/2-.12f), top+.006f, mid, .22f,.01f,to-from), Ice);
             for (float z=from+3; z<to; z+=4)

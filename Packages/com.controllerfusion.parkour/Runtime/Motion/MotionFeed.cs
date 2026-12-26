@@ -12,7 +12,7 @@ namespace ControllerFusion
         MotionPose previous;
         static F.Pose Map(MotionPose pose) => pose switch
         {
-            MotionPose.Idling => F.Pose.Idle,
+            MotionPose.Idling => F.Pose.Idle, MotionPose.Grappling => F.Pose.Grappling,
             MotionPose.Jumping => F.Pose.Jumping, MotionPose.Falling => F.Pose.Falling,
             MotionPose.Rolling => F.Pose.Rolling, MotionPose.Vault => F.Pose.Vault,
             MotionPose.Rising => F.Pose.Rising, MotionPose.Sliding => F.Pose.Sliding,

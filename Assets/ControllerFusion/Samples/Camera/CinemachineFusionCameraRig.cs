@@ -3,6 +3,8 @@ using UnityEngine;
 
 namespace ControllerFusion.Samples
 {
+    // Apply this frame's ShotPush after WallRunFeedback.Update (30), including F5 resets.
+    [DefaultExecutionOrder(40)]
     [RequireComponent(typeof(CinemachineVirtualCamera), typeof(CinemachineInputProvider))]
     public sealed class CinemachineFusionCameraRig : FusionCameraRig
     {
@@ -24,13 +26,19 @@ namespace ControllerFusion.Samples
             if (pov) pov.m_HorizontalAxis.Value += degrees;
         }
 
-        internal void AlignPracticeView()
+        internal void AlignPracticeView(float? pitch)
         {
             if (!pov) return;
             DisableRecentering();
             pov.m_HorizontalRecentering.CancelRecentering();
             pov.m_HorizontalAxis.Reset();
             pov.m_HorizontalAxis.Value = 0;
+            if (pitch.HasValue)
+            {
+                pov.m_VerticalRecentering.CancelRecentering();
+                pov.m_VerticalAxis.Reset();
+                pov.m_VerticalAxis.Value = pitch.Value;
+            }
             GetComponent<CinemachineVirtualCamera>().PreviousStateIsValid = false;
         }
 

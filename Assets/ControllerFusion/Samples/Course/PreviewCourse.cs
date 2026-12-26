@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace ControllerFusion.Samples
 {
-    public enum PracticeRoute { Walls, Turns, Flow, Tunnel, Rise, Timed, Side, Flight, Window, Chain, Relay, Bend, Traverse, Fork, Bar, Pole, Orbit, Circuit, AirRelay, Summit, Spire, Weave }
+    public enum PracticeRoute { Walls, Turns, Flow, Tunnel, Rise, Timed, Side, Flight, Window, Chain, Relay, Bend, Traverse, Fork, Bar, Pole, Orbit, Circuit, AirRelay, Summit, Spire, Weave, Grapple }
 
     // Play-only geometry, outside the authored course. Distances are measured from the start line.
     public sealed partial class PreviewCourse : System.IDisposable
@@ -14,6 +14,12 @@ namespace ControllerFusion.Samples
         private Pose home;
         private bool active;
         private int ground;
+        private bool grappleLane;
+        public bool InGrapplePractice => grappleLane;
+        private string grappleHint;
+        private const float PracticeOrigin = 160, CircuitOrigin = 2200, GrappleOrigin = -180;
+        private const float FirstBeam = 17, BeamSpacing = 28, LastBeam = FirstBeam + 2 * BeamSpacing;
+        private bool Training => link || barLane || grappleLane;
         private int lane;
         private bool rightRoof, raceSide, relay, mirrored;
         private string relayHint;
@@ -41,6 +47,7 @@ namespace ControllerFusion.Samples
             get
             {
                 if (circuit) return CircuitLabel;
+                if (grappleLane) return grappleHint;
                 if (link) return relayHint;
                 if (barLane) return "Jump at yellow / neutral to swing / A or D one hand / Space to fly";
                 if (relay || bend) return relayHint;
@@ -70,6 +77,21 @@ namespace ControllerFusion.Samples
         public void Tick(ControllerFusionPlayer player)
         {
             if (circuit) { TickCircuit(player); return; }
+            if (grappleLane)
+            {
+                var motion = player.Motion;
+                // Give the player time to react before the line swings past vertical.
+                if (player.GrappleAnchor is Vector3 anchor)
+                    grappleHint = motion.Position.z + motion.Velocity.z * .12f > anchor.z
+                        ? "Release RMB now  /  Carry the swing forward"
+                        : "Hold RMB  /  Steer with WASD";
+                else if (motion.Position.z > LastBeam)
+                    grappleHint = "Keep moving to roll on landing  /  9 retry  /  F7 back";
+                else grappleHint = player.GrappleTarget.HasValue
+                    ? "Diamond in sight  /  Hold RMB to swing  /  9 retry"
+                    : "Aim at the next beam  /  9 retry  /  F7 back";
+                return;
+            }
             if (link)
             {
                 if (player.PoleAiming) linkYaw = lastAngle;
@@ -120,12 +142,21 @@ namespace ControllerFusion.Samples
 
         public void Restart(ControllerFusionPlayer player, PracticeRoute route, bool nextLane = false)
         {
+            // Practice colliders must be on a layer the current character can actually use.
+            int layers = player.LayerData.GroundLayer;
+            if (layers == 0) return;
+            ground = LayerMask.NameToLayer("environment");
+            if (ground < 0 || !player.LayerData.IsGroundLayer(ground))
+            {
+                ground = 0;
+                while ((layers & (1 << ground)) == 0) ground++;
+            }
             int targetLane = nextLane ? (lane + 1) % 3 : 0;
             bool right = raceSide && !rightRoof;
             float x = route switch
             {
-                PracticeRoute.AirRelay => 2200,
-                PracticeRoute.Circuit or PracticeRoute.Summit => 2200,
+                PracticeRoute.Grapple => GrappleOrigin,
+                PracticeRoute.AirRelay or PracticeRoute.Circuit or PracticeRoute.Summit => CircuitOrigin,
                 PracticeRoute.Orbit => solo && !leftLink ? 2000 : 1900,
                 PracticeRoute.Pole => link && !solo && !leftLink ? 1800 : 1700,
                 PracticeRoute.Bar => 1600,
@@ -142,7 +173,7 @@ namespace ControllerFusion.Samples
                 PracticeRoute.Tunnel => 350,
                 PracticeRoute.Flow => 270 + targetLane * 22,
                 PracticeRoute.Turns => 210,
-                _ => 160
+                _ => PracticeOrigin
             };
             var before = player.Motor.CaptureSnapshot();
             bool shortRun = route == PracticeRoute.AirRelay;
@@ -167,17 +198,18 @@ namespace ControllerFusion.Samples
                 summit ? new Vector3(x,6.02f+SummitHeight,SummitStart) :
                 shortRun ? new Vector3(x,6.02f+Roof,AirOrigin) :
                 new Vector3(x,6.02f,route == PracticeRoute.Traverse ? -50 : 0);
-            if (!player.Motor.TryResetPreviewPose(spawn,spire ? Quaternion.Euler(0,spawnYaw,0) : Quaternion.identity)) return;
+            if (!player.TryResetPracticePose(spawn,spire ? Quaternion.Euler(0,spawnYaw,0) : Quaternion.identity)) return;
             if (route == PracticeRoute.Flow) lane = targetLane;
             if (route == PracticeRoute.Side) rightRoof = right;
             ClearView(0);
-            view.Align();
+            view.Align(route == PracticeRoute.Grapple ? -4f : (float?)null);
             linkYaw = 0;
             circuit = spire || summit || shortRun || route == PracticeRoute.Circuit;
             solo = route == PracticeRoute.Orbit;
             link = solo || route == PracticeRoute.Pole;
             leftLink = x == 1800 || x == 2000;
             barLane = route == PracticeRoute.Bar;
+            grappleLane = route == PracticeRoute.Grapple;
             traverse = route == PracticeRoute.Traverse;
             fork = route == PracticeRoute.Fork;
             inside = fork && x == 1450;
@@ -208,30 +240,27 @@ namespace ControllerFusion.Samples
             active = true;
             if (circuitRoot) circuitRoot.SetActive(circuit);
             if (training) { training.SetActive(false); Object.Destroy(training); training = null; }
-            root.SetActive(!link && !barLane && !circuit);
+            root.SetActive(!Training && !circuit);
             if (circuit)
             {
                 RestartCircuit(route);
                 SelectSummit(summit);
                 SelectSpire(spire, !summit && !shortRun, weave);
                 var steering = skylineProfile ? skylineProfile.CaptureSteering() : SteeringSettings.Default;
-                view.Begin(circuitRoot, slideBeams, steering, spire ? spawnYaw : 0);
+                view.Begin(circuitRoot, skylineMaterial, slideBeams, steering, spire ? spawnYaw : 0);
                 return;
             }
             session.Exit();
-            if (link || barLane)
+            if (Training)
             {
-                ground = LayerMask.NameToLayer("environment");
-                if (ground < 0) ground = 6;
-                training = new GameObject("Grip training");
-                training.transform.position = new Vector3(160, 6, 0);
-                BuildTraining(x - 160, leftLink ? -1 : 1);
+                training = new GameObject(grappleLane ? "Grapple practice" : "Grip training");
+                training.transform.position = new Vector3(PracticeOrigin, 6, 0);
+                if (grappleLane) BuildGrappleLane(x - PracticeOrigin);
+                else BuildTraining(x - PracticeOrigin, leftLink ? -1 : 1);
                 return;
             }
             if (root.transform.childCount != 0) return;
-            root.transform.position = new Vector3(160, 6, 0);
-            ground = LayerMask.NameToLayer("environment");
-            if (ground < 0) ground = 6;
+            root.transform.position = new Vector3(PracticeOrigin, 6, 0);
             // Flat pad away from the wall lane, with 5 m reference lines and a clear runout.
             Block("Turn practice", 50, -.5f, 0, 60, 1, 120);
             for (int n = -55; n <= 55; n += 5)
@@ -374,6 +403,25 @@ namespace ControllerFusion.Samples
 
         private GameObject training;
         private bool solo;
+        // Solid beams, no special sockets. The same aim and cable checks apply in any level.
+        private void BuildGrappleLane(float x)
+        {
+            Tint(Block("Launch", x, -.5f, 1, 14, 1, 18), Ink);
+            Mark(Block("Takeoff", x, .01f, 8, 14, .02f, .35f), Gold);
+            Tint(Block("Recovery", x, -6.5f, 46, 44, 1, 122), Ink);
+            for (int i = 0; i < 3; i++)
+            {
+                float z = FirstBeam + i * BeamSpacing;
+                float height = 11 + 2.5f * i;
+                for (int side = -1; side <= 1; side += 2)
+                    Tint(Block("Pier", x + side * 10, (height - 6) * .5f, z, 1, height + 6, 3), Ink);
+                Tint(Block("Anchor beam", x, height, z, 21, .7f, 4), Ice);
+                Mark(Block("Release", x, -5.98f, z + 3, 16, .02f, .45f), Gold);
+            }
+            Tint(Block("Runout", x, -1, 122, 36, 2, 92), Ink);
+            Mark(Block("Finish", x, .01f, 97, 18, .02f, .45f), Ice);
+        }
+
         private void BuildTraining(float x, int side)
         {
             if (barLane)
@@ -624,7 +672,7 @@ namespace ControllerFusion.Samples
             var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
             part.name = label;
             part.layer = ground;
-            part.transform.SetParent((circuit ? circuitRoot : training && (link || barLane) ? training : root).transform, false);
+            part.transform.SetParent((circuit ? circuitRoot : training && Training ? training : root).transform, false);
             part.transform.localPosition = new Vector3(x, y, z);
             part.transform.localScale = new Vector3(w, h, d);
             return part;
@@ -633,12 +681,12 @@ namespace ControllerFusion.Samples
         public void Return(ControllerFusionPlayer player)
         {
             ClearView(0);
-            if (active && player.Motor.TryResetPreviewPose(home.position, home.rotation))
+            if (active && player.TryResetPracticePose(home.position, home.rotation))
             {
                 session.Exit();
                 if (training) training.SetActive(false);
                 if (circuitRoot) circuitRoot.SetActive(false);
-                circuit = solo = active = race = raceSide = chaining = link = barLane = fork = traverse = bend = relay = false;
+                circuit = solo = active = race = raceSide = chaining = link = barLane = grappleLane = fork = traverse = bend = relay = false;
                 if (pacer) pacer.SetActive(false);
             }
         }

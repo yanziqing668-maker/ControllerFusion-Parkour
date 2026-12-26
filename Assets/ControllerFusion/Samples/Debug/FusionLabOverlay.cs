@@ -45,6 +45,7 @@ namespace ControllerFusion.Samples
             if (keys.f1Key.wasPressedThisFrame)
             {
                 if (course?.InCircuit == true) showCircuit = !showCircuit;
+                else if (course?.InGrapplePractice == true) showGrappleDebug = !showGrappleDebug;
                 else showPanel = !showPanel;
             }
             if (keys.f2Key.wasPressedThisFrame) footIK.IKEnabled = !footIK.IKEnabled;
@@ -53,7 +54,7 @@ namespace ControllerFusion.Samples
                     ? FootIKMode.TerrainRelative : FootIKMode.GroundedSole;
         }
 
-        private bool showCircuit = true;
+        private bool showCircuit = true, showGrappleDebug;
         private readonly CircuitHud circuitHud = new CircuitHud();
 
         internal string CircuitStatus => course?.CircuitLabel;
@@ -68,9 +69,10 @@ namespace ControllerFusion.Samples
                 return;
             }
             if (course?.RaceStatus is string status) GUI.Box(new Rect(Screen.width / 2f - 305, Screen.height - 44, 610, 30), status);
-            if (!Application.isPlaying || !showPanel || presentation == null || player.Motor == null) return;
+            bool diagnostics = course?.InGrapplePractice == true ? showGrappleDebug : showPanel;
+            if (!Application.isPlaying || !diagnostics || presentation == null || player.Motor == null) return;
             GUILayout.BeginArea(new Rect(12f, 12f, 480f, 264f), GUI.skin.box);
-            GUILayout.Label("6 Summit  7 Spire  8 Weave  I Circuit  O Pole  P Link  B Bar  U Fork  Y Run  T Bend  R Relay  M/V Chain  L Sill  K Air  J Roof  H Trial  F6 Track  F7 Back  F8-11 Labs  G Rise");
+            GUILayout.Label("9 Grapple (RMB)  6 Summit  7 Spire  8 Weave  I Circuit  O Pole  P Link  B Bar  U Fork  Y Run  T Bend  R Relay  M/V Chain  L Sill  K Air  J Roof  H Trial  F6 Track  F7 Back  F8-11 Labs  G Rise");
             string solver = "[F3] solver: " + footIK.SolverMode;
             if (wallPreview != null)
             {

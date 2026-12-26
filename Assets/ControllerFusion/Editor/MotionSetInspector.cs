@@ -8,6 +8,11 @@ using System.Linq;
 public sealed class MotionSlotInspector : Editor
 {
     Editor preview;
+    MotionArt art;
+    void OnEnable()
+    {
+        if (((MotionSlot)target).id == "Animator/Wall Run") art = Resources.Load<MotionArt>(MotionArt.Key);
+    }
     void OnDisable(){if(preview)DestroyImmediate(preview);}
     void Field(string key,string label)=>EditorGUILayout.PropertyField(serializedObject.FindProperty(key),new GUIContent(label));
     public override void OnInspectorGUI()
@@ -16,6 +21,12 @@ public sealed class MotionSlotInspector : Editor
         serializedObject.Update();
         EditorGUILayout.LabelField(row.id+"    /    重新进入 Play 加载片段",EditorStyles.miniLabel);
         Field("clip","播放片段");
+        if (art && art.CanUseLoop(row))
+        {
+            EditorGUILayout.HelpBox("正式场景使用动作表现中的 " + art.wallLoop.name +
+                "。手工更换本槽片段后以本槽为准。", MessageType.Info);
+            if (GUILayout.Button("定位墙跑循环片")) Selection.activeObject = art;
+        }
         if(row.original) Field("eventDelay","原事件后移（秒）");
         if(row.Pose)
         {
@@ -76,7 +87,7 @@ public sealed class MotionSlotInspector : Editor
 [CustomEditor(typeof(MotionSet))]
 public sealed class MotionSetInspector : Editor
 {
-    static readonly string[] tabs={"片库","起跳","落地","交接","镜头","动力","连招"};
+    static readonly string[] tabs={"片库","起跳","落地","交接","镜头","动力","连招","表现"};
     static readonly string[] groups={"全部","姿势","基础","疾跑","采样","异常"};
     static readonly string[] prefixes={"","Pose/","Animator/","Movement/","Root/"};
     static readonly string[] cells={"轻 · 静止","轻 · 移动","深 · 静止","深 · 移动","高速"};
@@ -98,6 +109,13 @@ public sealed class MotionSetInspector : Editor
     MotionSlot current;
     Editor child,detail;
     MotionSet Set=>(MotionSet)target;
+    MotionArt art;
+    void OnEnable() => art = Resources.Load<MotionArt>(MotionArt.Key);
+    [MenuItem("Controller Fusion/动作设计/动作表现")]
+    public static void OpenArt()
+    {
+        Selection.activeObject = Resources.Load<MotionArt>(MotionArt.Key);
+    }
     [MenuItem("Controller Fusion/动作设计/动作总库")]
     public static void Open()
     {
@@ -240,6 +258,15 @@ public sealed class MotionSetInspector : Editor
         EditorGUILayout.Space();
         switch(tab)
         {
+            case 7:
+                Strip("动作与步相    /    修改片段后重新进入 Play", teal);
+                if (GUILayout.Button("在 Project 中定位动作表现")) OpenArt();
+                Field("barReachLead"); Field("transferStride"); Field("wallReachDistance");
+                Show(art, ref child);
+                Strip("衣摆与马尾    /    总体权重", teal);
+                Field("hemWeight"); Field("hemLift"); Field("hemResponse"); Field("hemSwing");
+                Field("ponytailWeight"); Field("ponytailSwing");
+                break;
             case 6: Routes();break;
             case 0:
                 if(GUILayout.Button("检查动作绑定与时间曲线"))EditorApplication.ExecuteMenuItem("Controller Fusion/Check Motion Set");

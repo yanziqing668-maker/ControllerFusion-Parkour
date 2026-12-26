@@ -6,6 +6,11 @@ namespace ControllerFusion
     [System.Serializable]
     public sealed class HorizontalSwingSettings
     {
+        [Header("Catch limits (metres)")]
+        public CrossbarReach runningCatch = new CrossbarReach(.93f, 1.28f, 1.58f, 1.96f);
+        public CrossbarReach wallCatch = new CrossbarReach(1.14f, 1.26f, 1.45f, 2.04f);
+
+        [Header("Swing")]
         [Range(60,80)] public float amplitudeDegrees = 70;
         [Range(0,18)] public float forwardExtraDegrees = 12;
         [Range(2,5)] public float cycleRate = 3.2f;
@@ -15,6 +20,23 @@ namespace ControllerFusion
         [Range(1,9)] public float freeLift = 5.6f;
         [Range(6,20)] public float targetSpeed = 14.5f;
         [Range(6,20)] public float linkSpeed = 13.4f;
+    }
+
+    [System.Serializable]
+    public struct CrossbarReach
+    {
+        [Min(0)] public float maxLead, minimumHeight;
+        public Vector2 radiusRange;
+
+        public CrossbarReach(float lead, float height, float minRadius, float maxRadius)
+        {
+            maxLead = lead;
+            minimumHeight = height;
+            radiusRange = new Vector2(minRadius, maxRadius);
+        }
+
+        internal bool Allows(float lead, float height, float radius) =>
+            lead <= maxLead && height >= minimumHeight && radius >= radiusRange.x && radius <= radiusRange.y;
     }
 
     internal readonly struct SwingTuning

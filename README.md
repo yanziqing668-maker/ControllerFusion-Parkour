@@ -1,16 +1,28 @@
 # ControllerFusion · 第三人称高速跑酷
 
-从屋顶起跑，连续摆过横杆，沿内外两面弧墙换向，再绕竖杆落地。这个 Unity 客户端项目关注一个问题：**高速连续动作中，怎样让物理轨迹、角色姿态和镜头在同一时刻衔接？**
+从屋顶起跑，抓杆腾空，蹬墙换向，再用钩索摆过三道高梁。**玩家松手的那一帧，速度、姿态和镜头怎样一起接上下一段动作？**
 
 [实机演示路线](docs/showcase/Demo.md) · [架构与依赖图](docs/showcase/Architecture.md) · [技术亮点与性能证据](docs/showcase/Engineering.md) · [公开范围](docs/showcase/Scope.md)
 
 ![Skyline 实机画面，角色在城市上空抓住横杆，前方是下一段屋顶](docs/showcase/skyline.png)
 
-| 完整赛道 | 空中接力 | 动画配置 | 完整工程测试 |
+| 完整赛道 | 空中接力 | 钩索练习 | 完整工程测试 |
 |---|---|---|---|
-| **85.37 s** · 5,147 帧 | **15.38 s** · 948 帧 | 62 槽 · 0 错误 | EditMode 116/116 |
+| **85.37 s** · 5,147 帧 | **15.38 s** · 948 帧 | 3 次挂接 · 翻滚续跑 | EditMode 151/151 |
 
 以上是 Unity 2022.3.22f1c1 编辑器内固定输入的验收记录。公开版包含核心 UPM 包、演示源码、测试与实测数据。**完整场景使用的第三方角色、动画和插件未随仓库分发，克隆后无法直接运行图中的关卡。**
+
+## 右键钩索 · 从起跳到落地续跑
+
+![三梁练习实机回放，依次挂接三根横梁，松索腾空后翻滚续跑](docs/showcase/grapple.webp)
+
+完整工程中按 **9** 进入练习。瞄准菱形，**按住右键** 挂索，WASD 调整方向。越过梁下后松开，利用上升速度接下一根梁。左 Shift 负责冲刺。
+
+- **选点**　[GrappleProbe](Packages/com.controllerfusion.parkour/Runtime/Traversal/GrappleProbe.cs) 同时检查镜头和角色到挂点的视线，避免镜头越过矮墙时角色隔墙挂索。
+- **摆荡**　[GrappleSwing](Packages/com.controllerfusion.parkour/Runtime/Motion/GrappleSwing.cs) 预测下一物理步，只在即将超过绳长时修正速度。第三次松手后，角色仍有 21.62 m/s 的前向速度和 7.57 m/s 的上升速度。[逐帧数据](docs/showcase/traces/grapple.csv)
+- **续跑**　落地翻滚后切回原始高速跑片段。前倾、转肩和摆臂的额外修正默认关闭，落地回冲、衣摆和发束单独控制。[动作表现配置](Assets/ControllerFusion/Resources/MotionArt.asset)
+
+[本轮开发记录与实测](docs/showcase/Engineering.md#grapple) · [完整操作表](docs/showcase/Demo.md) · [输入与运动分工](docs/showcase/Architecture.md)
 
 ## 从一次蹬墙看实现
 
@@ -31,14 +43,14 @@
 在仓库根目录运行以下任一命令。两个入口都无需下载演示资产。
 
 ```bash
-# Python 3.9+，标准库。重新计算两次采集的逐帧差异和性能统计
+# Python 3.9+，标准库。复核三连摆与续跑，再重算历史回放差异和性能统计
 python Tools/Portfolio/verify.py
 
 # .NET 8 SDK。直接编译赛道使用的纯 C# 规则，运行六个合成用例
 dotnet run --project Tools/Portfolio -c Release
 ```
 
-逐帧比较覆盖赛段、角色状态、视野角和冲刺强度。两种工况共 **6,095 对帧，四列零差异**。[对照报告](docs/performance/P3Playback.csv) 同时保留了空中段主线程 P95 上升的结果。上述命令分别验证历史采集和规则逻辑，不启动 Unity。
+钩索检查读取 490 帧记录，核对三次松手、翻滚和恢复原片。P3 历史回放另行比较赛段、角色状态、视野角和冲刺强度。两种工况共 **6,095 对帧，四列零差异**。[对照报告](docs/performance/P3Playback.csv) 同时保留了空中段主线程 P95 上升的结果。上述命令分别验证历史采集和规则逻辑，不启动 Unity。
 
 ## 用自己的角色接入
 

@@ -5,7 +5,7 @@ namespace ControllerFusion
     public enum MotionPose
     {
         Other, Rising, Sliding, Dashing, Falling, HardStopping, Idling, Jumping, LightLanding, LightStopping, MediumStopping, Rolling, Running, Sprinting, Vault, Walking, HardLanding,
-        WallRunning, Gripping, Hanging, LowClimbing, HighClimbing
+        WallRunning, Gripping, Hanging, LowClimbing, HighClimbing, Grappling
     }
 
     public enum CarryAction { None, Vault, Roll }
@@ -54,6 +54,7 @@ namespace ControllerFusion
         public PlayerLowClimbingState LowClimbingState { get; }
         public PlayerHighClimbingState HighClimbingState { get; }
         private PlayerVaultState vaultState;
+        internal PlayerGrapplingState Grapple { get; }
         private readonly BarSwingState swing;
         internal BarSwingState Pole => currentState == swing && swing != null && swing.Vertical ? swing : null;
         internal GripTimeline.Snapshot GripFrame => swing?.GripFrame ?? default;
@@ -65,6 +66,7 @@ namespace ControllerFusion
         }
         internal float PolePhase => currentState == swing && swing != null ? swing.PolePhase : 0;
         internal bool ShortSwingLink => currentState == swing && swing != null && swing.ShortLink;
+        internal Vector3? SwingDestination => currentState == swing ? swing?.Destination : null;
         internal float? SwingPhase => currentState == swing && swing != null && swing.Swinging ? swing.Phase : (float?)null;
         internal Vector3? Grip => (currentState as BarSwingState)?.Anchor;
         internal bool TrySwing() => IsAirborne && (WallAnimation == 0 || JumpingState.AimingForBar) && swing != null && swing.TryCatch();
@@ -92,6 +94,7 @@ namespace ControllerFusion
             PlayerHangingState _ => MotionPose.Hanging,
             PlayerWallRunningState _ => MotionPose.WallRunning,
             BarSwingState _ => MotionPose.Gripping,
+            PlayerGrapplingState _ => MotionPose.Grappling,
             PlayerLowClimbingState _ => MotionPose.LowClimbing,
             PlayerHighClimbingState _ => MotionPose.HighClimbing,
             SlideState _ => MotionPose.Sliding,
@@ -140,7 +143,7 @@ namespace ControllerFusion
                 // Preserve the existing frame/score contract, including its action sequence numbers.
                 var pose = CurrentPose switch
                 {
-                    MotionPose.Hanging when currentState is PlayerHangingState h && h.Phase == "Rise" => MotionPose.Rising,
+                    MotionPose.Hanging when currentState is PlayerHangingState h && h.Stage == HangPhase.Rise => MotionPose.Rising,
                     MotionPose.Hanging or MotionPose.WallRunning or MotionPose.Gripping or
                         MotionPose.LowClimbing or MotionPose.HighClimbing => MotionPose.Other,
                     var value => value
@@ -249,8 +252,9 @@ namespace ControllerFusion
             return started;
         }
 
-        internal bool CanStartClimb => currentState is PlayerIdlingState || currentState is PlayerMovingState ||
+        internal bool InFreeMotion => currentState is PlayerIdlingState || currentState is PlayerMovingState ||
             currentState is PlayerStoppingState || IsAirborne;
+        internal bool CanStartClimb => InFreeMotion && climbProbe != null;
 
         public PlayerMovementStateMachine(ControllerFusionPlayer player)
         {
@@ -268,6 +272,7 @@ namespace ControllerFusion
             MediumStoppingState = new PlayerMediumStoppingState(this);
             HardStoppingState = new PlayerHardStoppingState(this);
 
+            Grapple = new PlayerGrapplingState(this);
             JumpingState = new PlayerJumpingState(this);
             FallingState = new PlayerFallingState(this);
             wallTraversal = new WallTraversalController(this);

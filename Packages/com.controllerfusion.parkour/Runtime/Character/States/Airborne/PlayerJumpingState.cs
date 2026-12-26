@@ -14,6 +14,7 @@ namespace ControllerFusion
         private WallContact pendingWallContact;
         private float wallLift, takeoffTime;
         internal bool AimingForBar { get; private set; }
+        internal float BarFlightSeconds { get; private set; }
         internal float CrossingSeconds { get; private set; }
         internal int WallAnimation { get; private set; }
         internal bool HasLeftGround => canStartFalling;
@@ -45,9 +46,10 @@ namespace ControllerFusion
                 pendingWallContact = default;
                 WallAnimation = 2 * contact.Side;
                 stateMachine.Player.Motor.Execute(MotionCommand.RotateTo(Quaternion.LookRotation(contact.Tangent)));
-                if (contact.Surface.TryLaunch(stateMachine.Player.Motion.Position,contact,out var launch))
+                if (contact.Surface.TryLaunch(stateMachine.Player.Motion.Position,contact,out var launch,out float seconds))
                 {
                     AimingForBar = true;
+                    BarFlightSeconds = seconds;
                     stateMachine.Player.Motor.Execute(MotionCommand.SetVelocity(launch));
                     return;
                 }
@@ -79,6 +81,7 @@ namespace ControllerFusion
 
             canStartFalling = false;
             AimingForBar = false;
+            BarFlightSeconds = 0;
             CrossingSeconds = 0;
             WallAnimation = 0;
         }

@@ -9,6 +9,17 @@ namespace ControllerFusion.Samples
         public AirMove kickLeft=AirMove.侧旋, kickRight=AirMove.前翻;
         [Range(.2f,.95f)] public float sideThreshold=.6f;
         [Range(8,18)] public float kickSpeed=11.5f;
+        [InspectorName("蹬墙接杆提前展开（秒）"),Range(.05f,.2f)] public float barReachLead=.125f;
+        [InspectorName("双墙跨步强度"),Range(0,1)] public float transferStride=1;
+        [InspectorName("摆出迎墙提前量（米）"),Range(2,9)] public float wallReachDistance=6.5f;
+        [Header("衣摆跟随")]
+        [InspectorName("衣摆混合权重"), Range(0,1)] public float hemWeight = 1f;
+        [InspectorName("高速后摆角度"), Range(0,48)] public float hemLift = 35f;
+        [InspectorName("下摆响应速度"), Range(.65f,1.5f)] public float hemResponse = 1f;
+        [InspectorName("衣摆随步幅摆动"), Range(0,1.4f)] public float hemSwing = 1f;
+        [Header("马尾跟随")]
+        [InspectorName("马尾混合权重"), Range(0,1)] public float ponytailWeight = 1f;
+        [InspectorName("马尾随步幅摆动"), Range(0,1.4f)] public float ponytailSwing = 1f;
         public AirMove Bar(float bias)=>Mathf.Abs(bias)>sideThreshold ? barSide : barStraight;
         public AirMove Pole(float sign)=>sign>0 ? polePositive : poleNegative;
         public AirMove Kick(int action)=>action<0 ? kickLeft : kickRight;
@@ -16,6 +27,7 @@ namespace ControllerFusion.Samples
             AirMove.侧翻=>BlendPose.SideAir, AirMove.展体=>BlendPose.Layout,
             AirMove.侧旋=>BlendPose.SideTwist, _=>BlendPose.FrontAir };
         public MotionSlot AirSlot(AirMove move)=>Find("Pose/"+PoseFor(move));
+        [Header("动作资源")]
         public FlowProfile flow;
         public LandingPalette landing;
         public JumpPalette jump;

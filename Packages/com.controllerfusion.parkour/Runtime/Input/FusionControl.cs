@@ -17,8 +17,9 @@ namespace ControllerFusion
         Hang = 1 << 6,
         WallRun = 1 << 7,
         WallKick = 1 << 8,
+        Grapple = 1 << 9,
         Traversal = LowClimb | HighClimb | Vault | Hang,
-        All = Movement | Jump | Dash | Traversal | WallRun | WallKick
+        All = Movement | Jump | Dash | Traversal | WallRun | WallKick | Grapple
     }
 
     /// <summary>Admission policy only. Active actions keep their normal safe exit and Motor ownership.</summary>

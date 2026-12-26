@@ -10,6 +10,18 @@ namespace ControllerFusion.Samples
 
         internal AirPoseProbe(ControllerFusionPlayer player) => this.player = player;
 
+        // Check the actual destination once at attachment. The same link can also lead
+        // to a pole, so a short flight alone is not a reason to reach for a wall.
+        internal int ReceivingSide(Vector3 destination, Vector3 right)
+        {
+            var origin = destination + Vector3.up * .72f;
+            for (int side = -1; side <= 1; side += 2)
+                if (Physics.Raycast(origin, right * side, out var hit, 1.05f, player.LayerData.GroundLayer,
+                    QueryTriggerInteraction.Ignore) && Mathf.Abs(hit.normal.y) < .25f &&
+                    hit.collider.TryGetComponent<WallTraversalSurface>(out _)) return side;
+            return 0;
+        }
+
         // Reserve roughly one second of fall for the complete forward rotation.
         // Probe the flight corridor as well as the floor immediately below.
         internal bool RoomForWallRoll()
@@ -41,40 +53,19 @@ namespace ControllerFusion.Samples
             var m = player.Motion;
             if (m.PlanarSpeed < 5 || m.VerticalSpeed < -6) return;
             var dir = Vector3.ProjectOnPlane(m.Velocity, Vector3.up).normalized;
-            var right = Vector3.Cross(Vector3.up, dir);
             // Keep the candidate through the final side-on approach, even on repeated
             // render frames immediately before the physics step confirms the catch.
             var shoulder = m.Position + Vector3.up * 1.37f;
             int count = Physics.OverlapCapsuleNonAlloc(shoulder, shoulder + dir * 1.45f,
                 1.24f, nearbyBars, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+            GripPreview preview = default;
             for (int i = 0; i < count; i++)
             {
-                var c = nearbyBars[i];
-                if (!c.TryGetComponent(out SwingBar bar) || !bar.isActiveAndEnabled) continue;
-                Vector3 delta = c.bounds.center - m.Position;
-                float lead = Vector3.Dot(delta, dir), side = Vector3.Dot(delta, right);
-                if (!bar.Vertical && bar.FreeSwing && c is BoxCollider box)
-                {
-                    var span = box.transform.right;
-                    float along = Vector3.Dot(delta, span);
-                    if (Mathf.Abs(along) + .32f > box.size.x * Mathf.Abs(box.transform.lossyScale.x) * .5f ||
-                        Mathf.Abs(Vector3.Dot(dir, span)) > .46f || delta.y < 1.25f || delta.y > 2.45f) continue;
-                    float distance = Vector3.Dot(delta - span * along, dir);
-                    if (distance < .46f || distance > 2.4f) continue;
-                    float amount = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(2.4f, .87f, distance));
-                    var point = c.bounds.center - span * along;
-                    contact.ReachPole(point - right * .24f, false, amount * .85f);
-                    contact.ReachPole(point + right * .24f, true, amount * .85f);
-                    break;
-                }
-                if (!bar.Vertical) continue;
-                if (lead < .05f || lead > 2.45f || Mathf.Abs(side) > 1.1f) continue;
-                bool useRight = Mathf.Abs(side) < .08f ? !bar.PreferLeft : side > 0;
-                float range = Mathf.Abs(side) < .64f ? .88f : .45f;
-                float reach = Mathf.SmoothStep(0, 1, 1 - (lead - range) / (m.PlanarSpeed * .17f));
-                contact.ReachPole(c.ClosestPoint(m.Position + Vector3.up * 1.49f), useRight, reach * .94f);
-                break;
+                if (nearbyBars[i] is BoxCollider box && box.isTrigger &&
+                    box.TryGetComponent(out SwingBar bar) && bar.isActiveAndEnabled)
+                    preview.Consider(box, bar, m.Position, dir, m.PlanarSpeed, m.VerticalSpeed);
             }
+            preview.Apply(contact, m.Position);
         }
 
         internal float TimeToSurface(LayerMask layers)

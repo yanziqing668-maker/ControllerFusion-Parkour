@@ -15,13 +15,17 @@ namespace ControllerFusion.Samples
         private float originalDepthDamping, originalVerticalDamping, slideDrop;
         private SkylineClearance shot;
         private float pitch, pitchRate, lowPass, departure=1, departureSide, gripSide;
+        private float previousPush;
         private float lowExit=1;
         private bool fromPole;
-        private bool wasGrip, wasWall, wasAir;
+        private bool wasGrip, wasWall, wasAir, grappleFlight;
         private Vector3 lastRoot;
+        private Transform lastFollow;
+        private Vector3 lastFollowPosition;
         private void ClearShot()
         {
-            pitch=pitchRate=lowPass=departureSide=gripSide=0;
+            flow = default;
+            previousPush=pitch=pitchRate=lowPass=departureSide=gripSide=0;
             lowExit=departure=1;
             wasGrip=wasWall=wasAir=false;
             if(shot)shot.Pitch=shot.LowPass=0;
@@ -66,7 +70,24 @@ namespace ControllerFusion.Samples
 
         private void OnEnable()
         {
+            lastFollow = null;
             if (framing) framing.m_ZDamping = Mathf.Min(originalDepthDamping, 0.48f);
+        }
+
+        private void LateUpdate()
+        {
+            // The interpolated Rigidbody can publish a restart one frame after AlignPracticeView.
+            // Move Cinemachine's damping history with the rendered target before Brain (100).
+            var follow = rig ? rig.Follow : null;
+            if (follow)
+            {
+                var position = follow.position;
+                var delta = position - lastFollowPosition;
+                if (lastFollow == follow && delta.sqrMagnitude > 100f && rig.PreviousStateIsValid)
+                    rig.OnTargetObjectWarped(follow, delta);
+                lastFollowPosition = position;
+            }
+            lastFollow = follow;
         }
 
         private void Update()
@@ -81,6 +102,7 @@ namespace ControllerFusion.Samples
             float bank = DynamicLens && Mathf.Abs(action) == 1 ? -action * 1.6f : 0f;
             float widen = !DynamicLens ? 0f : action != 0 ? 3f : 5f * rush;
             float x = centerX, y = centerY, drop=0, push=0;
+            bool underBeam = false;
             float tilt=0, low=0, depth=.48f, vertical=originalVerticalDamping;
             if(Track.Active && !shot)shot=rig.GetComponent<SkylineClearance>();
             if((motion.Position-lastRoot).sqrMagnitude>100)ClearShot();
@@ -111,6 +133,7 @@ namespace ControllerFusion.Samples
                 if (Track.Gripping) widen = curves ? curves.gripView : 2.6f;
                 if (Track.Sliding && Track.Slide)
                 {
+                    underBeam = true;
                     var slide=Track.Slide;
                     float t=Track.SlidePhase;
                     push=Mathf.Clamp(slide.push.Evaluate(t),0,3);
@@ -132,7 +155,7 @@ namespace ControllerFusion.Samples
                     var state=player.CurrentPose;
                     bool pole=player.PoleHeading.HasValue;
                     bool wall=Mathf.Abs(action)==1;
-                    bool air=state==MotionPose.Jumping || state==MotionPose.Falling;
+                    bool air=state is MotionPose.Jumping or MotionPose.Falling or MotionPose.Grappling;
                     bool climb=state==MotionPose.Hanging || state==MotionPose.Vault;
                     bool roll=state==MotionPose.Rolling;
                     float mix=curves.shotMix;
@@ -203,12 +226,15 @@ namespace ControllerFusion.Samples
                     else lowExit+=Time.deltaTime;
                     if(lowExit<.48f && !air && !climb && !wall && !Track.Gripping)
                     {
+                        underBeam = true;
                         float hold=mix*Mathf.SmoothStep(1,0,Mathf.InverseLerp(.13f,.48f,lowExit));
                         low=Mathf.Max(low,hold);
                         drop=Mathf.Max(drop,.53f*hold);
                         push=Mathf.Max(push,1.75f*hold);
                         tilt*=1-Mathf.Clamp01(hold);
                     }
+                    if (underBeam || Track.Sliding || climb) flow = default;
+                    else ComposeTravel(motion, heading, wall, air, mix, ref x, ref y, ref push);
                     wasGrip=Track.Gripping;
                     wasWall=wall;
                     wasAir=air;
@@ -221,10 +247,19 @@ namespace ControllerFusion.Samples
             }
             else
             {
+                flow = default;
                 lead=bend=0;
                 previousHeading=Vector3.zero;
                 wasGrip=wasWall=wasAir=false;
                 lowExit=departure=1;
+            }
+            // Keep the runner visible through the faster post-release descent.
+            var pose = player.CurrentPose;
+            grappleFlight = pose == MotionPose.Grappling || (grappleFlight && pose == MotionPose.Falling);
+            if (grappleFlight && DynamicLens)
+            {
+                vertical = Mathf.Min(vertical, .28f);
+                depth = Mathf.Min(depth, .32f);
             }
             if(shot)
             {
@@ -233,7 +268,11 @@ namespace ControllerFusion.Samples
                 shot.Pitch=pitch;
                 shot.LowPass=lowPass;
             }
-            if (player.CameraRig is CinemachineFusionCameraRig cameraRig) cameraRig.ShotPush=push;
+            // Preserve the authored one-sample lag under beams. The clearance solver
+            // uses eye position to pitch the same transform that supplies movement yaw.
+            if (player.CameraRig is CinemachineFusionCameraRig cameraRig)
+                cameraRig.ShotPush = underBeam ? previousPush : push;
+            previousPush = push;
             if (framing)
             {
                 framing.m_YDamping=Mathf.Lerp(framing.m_YDamping,vertical,blend);
@@ -249,6 +288,117 @@ namespace ControllerFusion.Samples
             }
             rig.m_Lens.Dutch = Mathf.SmoothDamp(rig.m_Lens.Dutch, baseRoll + bank, ref bankVelocity, 0.2f);
             rig.m_Lens.FieldOfView = Mathf.SmoothDamp(rig.m_Lens.FieldOfView, baseFov + widen, ref fovVelocity, curves ? curves.response : .23f);
+        }
+
+        private struct Travel
+        {
+            public WallTraversalSurface Surface;
+            public float Crossing, Recovery;
+            public bool PoleFlight;
+        }
+
+        private Travel flow;
+        public Vector3? FramedBarPosition
+        {
+            get
+            {
+                var target = flow.Surface && flow.Crossing <= 0 ? flow.Surface.KickTarget : null;
+                return target && target.isActiveAndEnabled ? target.transform.position : (Vector3?)null;
+            }
+        }
+
+        private static float Ease(float start, float end, float value) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, value));
+
+        // Only change the subject's screen position and dolly target. The existing screen
+        // springs and rig distance filter integrate these targets once, after composition.
+        private void ComposeTravel(in MotionSnapshot motion, Vector3 heading, bool wall, bool air,
+            float mix, ref float x, ref float y, ref float push)
+        {
+            if (wall && !wasWall)
+            {
+                flow = default;
+                // Read the authored landing bar once on contact. No per-frame target search.
+                Vector3 inward = Vector3.Cross(Vector3.up, heading) * departureSide;
+                if (Physics.Raycast(motion.Position + Vector3.up, inward, out var hit, 1.6f,
+                    player.LayerData.GroundLayer, QueryTriggerInteraction.Ignore))
+                    flow.Surface = hit.collider.GetComponent<WallTraversalSurface>();
+            }
+            if (air && !wasAir)
+            {
+                flow.Crossing = wasWall ? player.CrossingSeconds : 0; // Jumping clears this at the apex.
+                flow.PoleFlight = wasGrip && fromPole;
+                flow.Recovery = 0;
+            }
+            if (!air && !wall)
+            {
+                if (flow.PoleFlight && wasAir && !Track.Gripping) flow.Recovery = .48f;
+                flow.PoleFlight = false;
+                flow.Crossing = 0;
+                flow.Surface = null;
+            }
+
+            if (!flow.Surface && !flow.PoleFlight && flow.Crossing <= 0 && flow.Recovery <= 0)
+                return;
+
+            Vector3 forward = rig.transform.forward;
+            Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
+            // A manual look away fades the lead. Never follow the orbit tangent while aiming.
+            float weight = Mathf.Clamp01(mix) * Ease(.18f, .62f, Vector3.Dot(forward, heading));
+            float age = Mathf.Max(0, departure - Time.deltaTime);
+            if (flow.Surface && (wall || (air && flow.Crossing <= 0)))
+            {
+                var bar = FramedBarPosition;
+                float near = 0;
+                if (bar.HasValue)
+                {
+                    Vector3 offset = bar.Value - motion.Position;
+                    float ahead = Vector3.Dot(offset, forward);
+                    near = Ease(25, 12, ahead) * Ease(3, 8, ahead);
+                    float side = Mathf.Clamp(Vector3.Dot(offset, right) / Mathf.Max(1, ahead) * 2.5f, -1, 1);
+                    x -= .067f * side * near * weight;
+                    y += .062f * near * weight;
+                }
+                // Open the view along the outside shoulder before a long transfer.
+                float wide = wall && flow.Surface.TransferSeconds > 0 ? 1 - near : 0;
+                x += departureSide * .035f * wide * weight;
+                push -= (.46f * near + .36f * wide) * weight;
+            }
+            else if (air && flow.Crossing > 0)
+            {
+                weight *= 1 - Ease(flow.Crossing, flow.Crossing + .22f, age);
+                float t = Mathf.Clamp01(age / flow.Crossing);
+                float handoff = Ease(.29f, .89f, t);
+                float arc = 4 * t * (1 - t);
+                // Leave space to jump into, then put the runner on the receiving wall's side
+                // before contact. The flight persists across Jumping -> Falling.
+                float side = Mathf.Clamp(Vector3.Dot(heading, right) * 1.6f, -1, 1);
+                x = Mathf.Lerp(x, centerX + side * Mathf.Lerp(-.158f, .126f, handoff), weight);
+                y += weight * (.04f - .068f * handoff);
+                push -= .64f * arc * weight;
+            }
+            else if (air && flow.PoleFlight)
+            {
+                // Carry the grip shoulder through release, drift across the center line,
+                // then show more of the deck during descent.
+                float drift = Ease(.13f, .62f, age);
+                float fall = Ease(0, 8, -motion.VerticalSpeed);
+                float side = departureSide * Mathf.Lerp(.117f, -.052f, drift);
+                x = Mathf.Lerp(x, centerX + side * (1 - fall), weight);
+                y += (.047f * (1 - drift) - .063f * fall) * weight;
+                push -= (.51f * Ease(0, .22f, age) * (1 - drift) + .35f * fall) * weight;
+            }
+            else if (flow.Recovery > 0 && !Track.Gripping)
+            {
+                // Absorb the first roll push, then return the authored lens its full weight.
+                float settle = Ease(0, .48f, flow.Recovery) * weight;
+                x = Mathf.Lerp(x, centerX, settle);
+                y += .064f * settle;
+                push -= .58f * settle;
+                flow.Recovery = Mathf.Max(0, flow.Recovery - Time.deltaTime);
+            }
+            if (weight > 0)
+                x = Mathf.Lerp(x, Mathf.Clamp(x, centerX - .184f, centerX + .184f), weight);
         }
 
         private void OnDisable()

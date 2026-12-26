@@ -6,6 +6,7 @@ Shader "ControllerFusion/Sparks"
         Pass
         {
             Cull Off ZWrite Off Blend SrcAlpha One
+            ColorMask RGB
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -17,8 +18,12 @@ Shader "ControllerFusion/Sparks"
             }
             fixed4 frag(V i):SV_Target
             {
-                float f=saturate(1-dot(i.uv,i.uv));
-                return float4(i.c.rgb,f*f*i.c.a);
+                // Keep the original round core for full-alpha bar contacts.
+                half f = saturate(1 - dot(i.uv,i.uv));
+                half2 d = abs(i.uv);
+                half shard = saturate(1 - d.x - d.y);
+                half shape = lerp(.38 * f * f + .95 * shard, f * f, step(.98, i.c.a));
+                return half4(i.c.rgb, saturate(shape) * i.c.a);
             }
             ENDCG
         }

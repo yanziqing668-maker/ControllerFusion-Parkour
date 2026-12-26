@@ -6,12 +6,26 @@ namespace ControllerFusion.Tests
 {
     public sealed class CurrentPoseTests
     {
+        [Test]
+        public void HangBindingsKeepExistingAnimatorPaths()
+        {
+            var profile = UnityEngine.ScriptableObject.CreateInstance<FusionTraversalAnimationProfile>();
+            try
+            {
+                foreach (var name in new[] { "Catch", "Idle", "Left", "Right", "Drop", "Backflip", "PullUp" })
+                    CollectionAssert.Contains(profile.RequiredStates, "Base Layer.Hang." + name);
+                CollectionAssert.DoesNotContain(profile.RequiredStates, "Base Layer.Hang.Rise");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(profile); }
+        }
+
         // The query must depend only on state identity. Deliberately omit player, scene,
         // input and animation dependencies so a new dependency fails this contract.
         [TestCase(null, MotionPose.Other)]
         [TestCase("PlayerHangingState", MotionPose.Hanging)]
         [TestCase("PlayerWallRunningState", MotionPose.WallRunning)]
         [TestCase("BarSwingState", MotionPose.Gripping)]
+        [TestCase("PlayerGrapplingState", MotionPose.Grappling)]
         [TestCase("PlayerLowClimbingState", MotionPose.LowClimbing)]
         [TestCase("PlayerHighClimbingState", MotionPose.HighClimbing)]
         [TestCase("SlideState", MotionPose.Sliding)]

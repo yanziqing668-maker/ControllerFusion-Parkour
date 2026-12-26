@@ -14,7 +14,7 @@ namespace ControllerFusion.Samples
             Mark(Block("Rise",0,.51f,layout.Step-4,14,.016f,.8f),Gold);
 
             // The step continues below the lower deck so its face is a real climb target.
-            Tint(Block("Jump platform",0,1,(layout.Step+layout.Edge)*.5f,14,4,layout.Edge-layout.Step),new Color(.32f,.42f,.56f));
+            PaintDeck(Block("Jump platform",0,1,(layout.Step+layout.Edge)*.5f,14,4,layout.Edge-layout.Step));
             Mark(Block("Lip",0,2.9f,layout.Step-.012f,14,.18f,.02f),Ice);
             Tint(Block("Speed rail",0,Roof+.45f,layout.Rail,12,.9f,.42f),Gold);
             Mark(Block("Gap",0,Roof+.01f,layout.Edge-2,14,.016f,1),Gold);

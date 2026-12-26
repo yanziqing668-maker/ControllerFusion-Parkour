@@ -3,9 +3,11 @@ using UnityEngine;
 namespace ControllerFusion.Samples
 {
     // Works on the final humanoid pose only. Root and capsule remain under Motor control.
-    internal sealed class GroundContact
+    internal sealed partial class GroundContact
     {
-        private readonly Transform root, hips, spine, head, neck;
+        internal const float CrossbarHalfSpan = .24f;
+        private CrossbarTwist leftTwist, rightTwist;
+        private readonly Transform root, hips, spine, chest, head, neck;
         private float loadLean, releaseHeight, releaseLean, releaseTime;
         private readonly Leg left, right;
         private readonly Transform leftHand, rightHand, leftKnuckle, rightKnuckle, leftIndex, rightIndex;
@@ -18,13 +20,16 @@ namespace ControllerFusion.Samples
         private float release;
 
         private readonly FlowProfile profile;
-        internal GroundContact(Animator animator, FlowProfile profile)
+        private readonly MotionArt art;
+        internal GroundContact(Animator animator, FlowProfile profile, MotionArt art)
         {
             this.profile = profile;
+            this.art = art;
             root = animator.transform;
             head = animator.GetBoneTransform(HumanBodyBones.Head);
             neck = animator.GetBoneTransform(HumanBodyBones.Neck);
             spine = animator.GetBoneTransform(HumanBodyBones.Spine);
+            chest = animator.GetBoneTransform(HumanBodyBones.Chest);
             leftArm = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
             leftElbow = animator.GetBoneTransform(HumanBodyBones.LeftLowerArm);
             rightArm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
@@ -42,9 +47,13 @@ namespace ControllerFusion.Samples
 
         internal void Reset()
         {
-            trackedGrip = airborneLegs = false;
-            wallEntryAge = 1;
-            releaseAge = approach = flightAge = wallWeight = 0;
+            ResetWallDrive();
+            grappleWeight = 0;
+            stride = default;
+            trackedGrip = trackedStride = false;
+            leftTwist = rightTwist = default;
+            releaseTime = releaseHeight = releaseLean = loadLean = 0;
+            releaseAge = approach = flightAge = 0;
             swingOffset = Vector3.zero;
             ResetFeet();
         }
@@ -239,32 +248,6 @@ namespace ControllerFusion.Samples
             }
         }
 
-        private float wallWeight;
-        private int wallSide;
-
-        internal void WallReach(int side, LayerMask layers)
-        {
-            bool running = side == 1 || side == -1;
-            if (running && wallSide != side) { wallSide = side; wallWeight = 0; }
-            if (!running && wallWeight <= 0) return;
-            Transform arm = wallSide > 0 ? rightArm : leftArm;
-            Transform elbow = wallSide > 0 ? rightElbow : leftElbow;
-            Transform wrist = wallSide > 0 ? rightHand : leftHand;
-            if (!arm || !elbow || !wrist) return;
-            Vector3 start = root.position + Vector3.up * (arm.position.y - root.position.y - .16f)
-                - root.forward * .17f;
-            if (!Physics.Raycast(start, root.right * wallSide, out var hit, .95f, layers, QueryTriggerInteraction.Ignore)
-                || !hit.collider.TryGetComponent<WallTraversalSurface>(out _))
-            {
-                wallWeight = 0;
-                return;
-            }
-            wallWeight = Mathf.MoveTowards(wallWeight, running ? 1 : 0, Time.deltaTime * (running ? 7 : 12));
-            Vector3 goal = hit.point + hit.normal * .075f;
-            float weight = Mathf.SmoothStep(0, 1, wallWeight);
-            SolveChain(arm, elbow, wrist, Vector3.Lerp(wrist.position, goal, weight), false);
-        }
-
         internal void Corner(float bank, float brake)
         {
             // A brief low sweep at the pivot. Keep the arc turn upright.
@@ -390,11 +373,58 @@ namespace ControllerFusion.Samples
             SolveChain(arm, elbow, hand, Vector3.MoveTowards(last, hand.position, limit), true);
         }
 
-        internal void ReachPole(Vector3 target, bool rightSide, float weight)
+        internal void PreparePole(Vector3 target, bool rightSide, float weight)
+        {
+            // A distant target can fully extend a short arm at a small position weight.
+            // Blend the solved rotations instead, including the elbow hint.
+            var arm = rightSide ? rightArm : leftArm;
+            var elbow = rightSide ? rightElbow : leftElbow;
+            var startArm = arm.localRotation;
+            var startElbow = elbow.localRotation;
+            ReachPole(target, rightSide, 1);
+            arm.localRotation = Quaternion.Slerp(startArm, arm.localRotation, weight);
+            elbow.localRotation = Quaternion.Slerp(startElbow, elbow.localRotation, weight);
+        }
+
+        private void ReachPole(Vector3 target, bool rightSide, float weight)
         {
             var hand = rightSide ? rightHand : leftHand;
             SolveChain(rightSide ? rightArm : leftArm, rightSide ? rightElbow : leftElbow,
                 hand, Vector3.Lerp(hand.position, target, weight), false, -root.forward, .8f);
+        }
+
+        // Unwind the last part of the twist before attachment. The shoulder line and
+        // spine define the visible torso frame even when the rig's local axes differ.
+        internal void PrepareCrossbar(Vector3 anchor, Vector3 rightAxis, float weight)
+        {
+            var chest = (leftArm.position + rightArm.position) * .5f - hips.position;
+            var front = Vector3.Cross(rightArm.position - leftArm.position, chest);
+            if (spine && front.sqrMagnitude > .00001f)
+            {
+                var forward = Vector3.Cross(rightAxis, Vector3.up);
+                var ready = Quaternion.LookRotation(forward, Vector3.up) * Quaternion.Euler(14, 0, 0);
+                var turn = ready * Quaternion.Inverse(Quaternion.LookRotation(front, chest));
+                turn = Quaternion.RotateTowards(Quaternion.identity, turn, 105f);
+                hips.rotation = Quaternion.Slerp(Quaternion.identity, turn, .55f * weight) * hips.rotation;
+                spine.rotation = Quaternion.Slerp(Quaternion.identity, turn, .45f * weight) * spine.rotation;
+            }
+            PrepareHand(leftArm, leftElbow, leftHand, -1);
+            PrepareHand(rightArm, rightElbow, rightHand, 1);
+
+            // Aim within the available arm length. Reaching straight at a distant
+            // point would collapse both wrists onto the centre of a side-on torso.
+            void PrepareHand(Transform arm, Transform elbow, Transform hand, int side)
+            {
+                float length = Vector3.Distance(arm.position, elbow.position)
+                    + Vector3.Distance(elbow.position, hand.position);
+                var delta = anchor + rightAxis * (side * CrossbarHalfSpan) - arm.position;
+                float lateral = Mathf.Clamp(Vector3.Dot(delta, rightAxis), -.45f * length, .45f * length);
+                var lift = Vector3.ProjectOnPlane(delta, rightAxis).normalized;
+                var offset = lift * Mathf.Sqrt(length * length - lateral * lateral) + rightAxis * lateral;
+                var goal = arm.position + offset;
+                SolveChain(arm, elbow, hand, Vector3.Lerp(hand.position, goal, weight), false,
+                    (-root.forward + rightAxis * (.3f * side)).normalized, .8f);
+            }
         }
 
         // Lead with the support shoulder while the pelvis still follows the jump.
@@ -519,8 +549,9 @@ namespace ControllerFusion.Samples
             float pump = Mathf.Sin(cycle - 1.3f);
             var lower = (-inward - Vector3.up * (.49f + .29f * pump + .32f * gather) - root.forward * (.21f + .19f * sweep - .29f * drive)).normalized;
             var upper = (-inward + Vector3.up * (.10f + .22f * sweep - .38f * gather) + root.forward * (.22f + .14f * pump + .22f * drive)).normalized;
-            left.Trail(useRight ? upper : lower, root.forward, weight, .10f + .065f * sweep + .20f * coil + .10f * gather);
-            right.Trail(useRight ? lower : upper, root.forward, weight, .12f - .075f * pump + .13f * coil + .13f * gather);
+            PoleOrbit(useRight, inward, age, phase, drive, weight, lower, upper,
+                .10f + .065f * sweep + .20f * coil + .10f * gather,
+                .12f - .075f * pump + .13f * coil + .13f * gather);
         }
 
         static void PoleHand(Transform arm, Transform elbow, Transform hand, Transform finger,
@@ -587,8 +618,8 @@ namespace ControllerFusion.Samples
             hips.rotation = Quaternion.Slerp(Quaternion.identity, rotation, weight) * hips.rotation;
             var origin = hips.position;
             hips.position = Vector3.Lerp(origin, pivot - axis * 1.04f, weight);
-            var l = WristGoal(pivot - root.right * .24f, leftHand, leftKnuckle);
-            var r = WristGoal(pivot + root.right * .24f, rightHand, rightKnuckle);
+            var l = WristGoal(pivot - root.right * CrossbarHalfSpan, leftHand, leftKnuckle);
+            var r = WristGoal(pivot + root.right * CrossbarHalfSpan, rightHand, rightKnuckle);
             var offset = ReachError(leftArm, leftElbow, leftHand, l);
             offset += ReachError(rightArm, rightElbow, rightHand, r - offset);
             offset += ReachError(leftArm, leftElbow, leftHand, l - offset);
@@ -621,10 +652,10 @@ namespace ControllerFusion.Samples
             !knuckle ? center : center + Vector3.up * .062f -
                 (root.forward + Vector3.up).normalized * Vector3.Distance(knuckle.position, hand.position);
 
-        internal void GripCrossbar(Vector3 point, float weight, float style)
+        internal void GripCrossbar(Vector3 point, float weight, float style, long life)
         {
-            Grip(leftArm, leftElbow, leftHand, leftKnuckle, leftIndex, point - root.right * .24f, 1, weight * (1 - Mathf.Max(0, style)));
-            Grip(rightArm, rightElbow, rightHand, rightKnuckle, rightIndex, point + root.right * .24f, -1, weight * (1 + Mathf.Min(0, style)));
+            Grip(leftArm, leftElbow, leftHand, leftKnuckle, leftIndex, point - root.right * CrossbarHalfSpan, 1, weight * (1 - Mathf.Max(0, style)));
+            Grip(rightArm, rightElbow, rightHand, rightKnuckle, rightIndex, point + root.right * CrossbarHalfSpan, -1, weight * (1 + Mathf.Min(0, style)));
             if (Mathf.Abs(style) > .001f)
             {
                 var free = style > 0 ? leftArm : rightArm;
@@ -633,6 +664,23 @@ namespace ControllerFusion.Samples
                     -root.right * Mathf.Sign(style) - root.forward * .65f - Vector3.up * .35f);
                 free.rotation = Quaternion.Slerp(Quaternion.identity, sweep, Mathf.Abs(style) * weight) * free.rotation;
             }
+            if (style <= 0) leftTwist.Apply(leftArm, leftElbow, leftHand, life);
+            else leftTwist = default;
+            if (style >= 0) rightTwist.Apply(rightArm, rightElbow, rightHand, life);
+            else rightTwist = default;
+        }
+
+        // The fitted knuckle sits 6.2 cm above the axis. Allow for the rail radius
+        // and test the supporting hand only when the other arm is styling out.
+        internal Vector3? CrossbarTouch(Vector3 center, float style)
+        {
+            var span = root.right * CrossbarHalfSpan;
+            float l = style > .5f ? float.PositiveInfinity :
+                ((leftKnuckle ? leftKnuckle : leftHand).position - (center - span)).sqrMagnitude;
+            float r = style < -.5f ? float.PositiveInfinity :
+                ((rightKnuckle ? rightKnuckle : rightHand).position - (center + span)).sqrMagnitude;
+            if (Mathf.Min(l, r) > .09f * .09f) return null;
+            return l <= r ? center - span : center + span;
         }
 
         void Grip(Transform arm, Transform elbow, Transform hand, Transform knuckle, Transform index,
@@ -656,8 +704,8 @@ namespace ControllerFusion.Samples
 
         internal void HoldBar(Vector3 point, Vector3 right, float weight)
         {
-            SolveChain(leftArm, leftElbow, leftHand, Vector3.Lerp(leftHand.position, point - right * .24f, weight), false);
-            SolveChain(rightArm, rightElbow, rightHand, Vector3.Lerp(rightHand.position, point + right * .24f, weight), false);
+            SolveChain(leftArm, leftElbow, leftHand, Vector3.Lerp(leftHand.position, point - right * CrossbarHalfSpan, weight), false);
+            SolveChain(rightArm, rightElbow, rightHand, Vector3.Lerp(rightHand.position, point + right * CrossbarHalfSpan, weight), false);
         }
 
         private static void SolveChain(Transform baseBone, Transform joint, Transform tip, Vector3 point, bool preserveRotation, Vector3 pole = default, float guidance = 0)
@@ -682,27 +730,10 @@ namespace ControllerFusion.Samples
             if (preserveRotation) tip.rotation = orientation;
         }
 
-        // Preserve the last visible leg rotations when the airborne IK releases.
-        // The wall clip keeps advancing underneath. Feet are then cleared against the wall.
-        private float wallEntryAge = 1;
-        private bool airborneLegs;
-
-        internal void EaseWallEntry(bool airborne, bool wall,float duration)
-        {
-            if (wall && airborneLegs) wallEntryAge = 0;
-            else if (!wall) wallEntryAge = 1;
-            else wallEntryAge += Time.deltaTime;
-            airborneLegs = airborne && !wall;
-            if (!airborneLegs && wallEntryAge >= duration) return;
-            float carry = wall ? Mathf.Exp(-Time.deltaTime / .072f) *
-                Mathf.SmoothStep(1, 0, wallEntryAge / duration) : 0;
-            left.Carry(carry);
-            right.Carry(carry);
-        }
-
         private sealed class Leg
         {
             private readonly Transform thigh, shin;
+            internal Transform Thigh => thigh;
             internal readonly Transform Foot;
 
             internal Leg(Animator animator, HumanBodyBones upper, HumanBodyBones lower, HumanBodyBones end)
@@ -710,18 +741,6 @@ namespace ControllerFusion.Samples
                 thigh = animator.GetBoneTransform(upper);
                 shin = animator.GetBoneTransform(lower);
                 Foot = animator.GetBoneTransform(end);
-            }
-
-            private Quaternion priorThigh, priorShin;
-            internal void Carry(float weight)
-            {
-                if (weight > 0)
-                {
-                    thigh.localRotation = Quaternion.Slerp(thigh.localRotation, priorThigh, weight);
-                    shin.localRotation = Quaternion.Slerp(shin.localRotation, priorShin, weight);
-                }
-                priorThigh = thigh.localRotation;
-                priorShin = shin.localRotation;
             }
 
             internal void Trail(Vector3 direction, Vector3 forward, float weight, float fold)
@@ -783,6 +802,14 @@ namespace ControllerFusion.Samples
             internal void Solve(Vector3 point)
             {
                 SolveChain(thigh, shin, Foot, point, true);
+            }
+
+            internal void PlaceInFlight(Vector3 offset, Vector3 knee, float weight)
+            {
+                float length = Vector3.Distance(thigh.position, shin.position) + Vector3.Distance(shin.position, Foot.position);
+                var reach = Vector3.ClampMagnitude(offset, .985f) * length;
+                var to = Vector3.Slerp(Foot.position - thigh.position, reach, weight);
+                SolveChain(thigh, shin, Foot, thigh.position + to, false, knee.normalized, weight);
             }
         }
     }

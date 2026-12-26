@@ -45,9 +45,9 @@ namespace ControllerFusion.Samples
 
     public interface ICourseView : System.IDisposable
     {
-        void Align();
+        void Align(float? pitch = null);
         bool Turn(float delta);
-        void Begin(GameObject root, Renderer[] beams, SteeringSettings steering, float heading);
+        void Begin(GameObject root, Material surfaces, Renderer[] beams, SteeringSettings steering, float heading);
         void SetRunner(Vector3 position);
         void Follow(float heading);
         void Follow(in ArcSample arc);

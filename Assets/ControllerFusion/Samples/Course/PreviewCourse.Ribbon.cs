@@ -45,12 +45,13 @@ namespace ControllerFusion.Samples
             var middle=landing+finishDirection*(LandingLength*.5f)-Vector3.up*1.5f;
             var pad=Block("Final landing",middle.x,middle.y,middle.z,LandingWidth,3,LandingLength);
             pad.transform.localRotation=Quaternion.Euler(0,finishYaw,0);
-            Tint(pad,Ink);
+            PaintDeck(pad);
             var stripe=landing+finishDirection*FinishOffset;
             var finish=Block("Finish",stripe.x,stripe.y+.012f,stripe.z,LandingWidth,.02f,.8f);
             finish.transform.localRotation=pad.transform.localRotation;
             Mark(finish,Color.green);
             originalFinish=finish;
+            relayGate=BuildFinish(stripe,finishDirection);
         }
 
         private ArcPath BuildArc(int slot,SwingBar feed,float approach,float sign,float side=1,float degrees=Sweep)
@@ -127,7 +128,9 @@ namespace ControllerFusion.Samples
             surface.ConfigureBend(wall.transform.position,arc.Radius,Heading(arc.EndYaw),weave ? 2.65f : 3.65f*degrees/Sweep);
             surface.CruiseSpeed=WallPace;
             surface.DepartureVelocity=Heading(arc.EndYaw)*WallPace+Right(arc.EndYaw)*(1.5f*side)+Vector3.up*1.25f;
-            Tint(wall,new Color(.36f,.48f,.68f,.85f));
+            // Distinguish the two weave faces without changing Skyline's marking selector (alpha).
+            float gain = weave ? (side > 0 ? .88f : 1.12f) : 1f;
+            Tint(wall, new Color(.36f * gain, .48f * gain, .68f * gain, .85f));
             arc.Surface=surface;
             if (weave)
             {
@@ -171,7 +174,7 @@ namespace ControllerFusion.Samples
             handle.FreeSwing=true;
             handle.WallCatch=true;
             arc.Surface.KickTarget=handle;
-            Tint(bar,Color.magenta);
+            PaintGrip(bar);
             return handle;
         }
     }

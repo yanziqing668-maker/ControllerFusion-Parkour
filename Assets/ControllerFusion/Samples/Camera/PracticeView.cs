@@ -7,6 +7,7 @@ namespace ControllerFusion.Samples
         private readonly ControllerFusionPlayer player;
         private SkylineClearance clearance;
         private SkylineEffects effects;
+        private SkylineContacts contacts;
         private float heading;
         private SteeringSettings steering;
 
@@ -18,9 +19,9 @@ namespace ControllerFusion.Samples
             this.lens = lens;
         }
 
-        public void Align()
+        public void Align(float? pitch = null)
         {
-            if (player.CameraRig is CinemachineFusionCameraRig rig) rig.AlignPracticeView();
+            if (player.CameraRig is CinemachineFusionCameraRig rig) rig.AlignPracticeView(pitch);
         }
 
         public bool Turn(float delta)
@@ -30,7 +31,7 @@ namespace ControllerFusion.Samples
             return true;
         }
 
-        public void Begin(GameObject root, Renderer[] beams, SteeringSettings steering, float initial)
+        public void Begin(GameObject root, Material surfaces, Renderer[] beams, SteeringSettings steering, float initial)
         {
             heading = initial;
             this.steering = steering;
@@ -39,7 +40,14 @@ namespace ControllerFusion.Samples
                 clearance = rig.gameObject.AddComponent<SkylineClearance>();
             if (clearance) clearance.Overheads = beams;
             if (!effects) effects = root.AddComponent<SkylineEffects>();
+            if (surfaces && !contacts) contacts = root.AddComponent<SkylineContacts>();
+            if (contacts) contacts.Bind(player, surfaces);
             effects.Begin(player, lens ? lens.Track : null, lens && lens.Settings ? lens.Settings.slide : null);
+        }
+
+        public void ShowCrossbarTouch(Vector3 point)
+        {
+            if (effects) effects.EmitCrossbarTouch(point);
         }
 
         public void SetRunner(Vector3 position)

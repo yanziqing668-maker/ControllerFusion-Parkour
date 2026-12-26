@@ -31,7 +31,12 @@ namespace ControllerFusion
         public string VaultRequest => vaultRequest;
         public string GroundedExit => groundedExit;
         public string AirborneExit => airborneExit;
-        internal static readonly IReadOnlyList<string> HangPhases = new[] { "Catch", "Idle", "Left", "Right", "Drop", "Backflip", "PullUp" };
+        // Rise uses the sample pose overlay, not a state in the Hang group.
+        internal static readonly IReadOnlyList<HangPhase> HangPhases = new[]
+        {
+            HangPhase.Catch, HangPhase.Idle, HangPhase.Left, HangPhase.Right,
+            HangPhase.Drop, HangPhase.Backflip, HangPhase.PullUp
+        };
         public string HangState(string phase) => hangGroup + "." + phase;
 
         public IEnumerable<string> RequiredStates
@@ -43,8 +48,8 @@ namespace ControllerFusion
                 yield return vault;
                 yield return groundedExit;
                 yield return airborneExit;
-                foreach (string phase in HangPhases)
-                    yield return HangState(phase);
+                foreach (var phase in HangPhases)
+                    yield return HangState(phase.ToString());
                 foreach (string action in new[] { "Run Left", "Run Right", "Jump Left", "Jump Right" })
                     yield return wallGroup + "." + action;
             }

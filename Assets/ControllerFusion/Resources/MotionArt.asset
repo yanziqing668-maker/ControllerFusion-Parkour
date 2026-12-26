@@ -1,0 +1,541 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a69a58762a81c3b4a9a45e216981b2bd, type: 3}
+  m_Name: MotionArt
+  m_EditorClassIdentifier:
+  sprint:
+    weight: 0
+    drive:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 2.5
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 5.5
+        value: 0.4
+        inSlope: 0.18
+        outSlope: 0.18
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 9.5
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    takeUp: 0.105
+    pitch: 34
+    twist: 23
+    fullStride: 0.76
+    backswing: 82
+    forwardSwing: 16
+    elbowArc:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: -1
+        value: 27
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0
+        value: 34
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 16
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    elbowBend: {x: 48, y: 94}
+    forearmLag: 0.026
+    rebound:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.09
+        value: -7
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.21
+        value: 7
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.42
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  wall:
+    entryPhase: 0
+    hipDistance: 0.52
+    rebound: 0.042
+    supportAdvance: 0.018
+    stepHeight:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0.056
+        inSlope: 0
+        outSlope: -0.08400001
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: -0.028
+        inSlope: -0.08400001
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    shoulderTurn: 7
+    supportTurn: 5
+    brace: {x: 5, y: 4}
+    freeArmSweep: 18
+    kick:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.095
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.235
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    kickShift: 0.054
+    kickTurn: {x: 8, y: 15, z: 6}
+    kickLegs: {x: 17, y: 16}
+    kickArms: {x: 24, y: 27}
+  transfer:
+    timing:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 3
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.19
+        value: 1
+        inSlope: 5
+        outSlope: 5
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.47
+        value: 2
+        inSlope: 3
+        outSlope: 3
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.77
+        value: 3
+        inSlope: 4
+        outSlope: 4
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 4
+        inSlope: 2
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    release:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.28
+        value: 0.78
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.42
+        value: 0.82
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.82
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    push:
+      center: {x: 0.18, y: 0.84, z: 0.04}
+      pelvis: {x: 15, y: -24, z: -29}
+      shoulders: {x: 24, y: -26, z: -16}
+      leadHand: {x: 0.32, y: -0.61, z: -0.42}
+      freeHand: {x: -0.84, y: -0.2, z: -0.12}
+      leadFoot: {x: -0.12, y: -0.71, z: 0.26}
+      pushFoot: {x: -0.48, y: -0.44, z: -0.34}
+    drive:
+      center: {x: 0.035, y: 0.96, z: 0.04}
+      pelvis: {x: 9, y: 12, z: -12}
+      shoulders: {x: 19, y: 36, z: -5}
+      leadHand: {x: 0.38, y: -0.41, z: -0.69}
+      freeHand: {x: -0.38, y: 0.18, z: 0.65}
+      leadFoot: {x: 0.29, y: -0.35, z: 0.23}
+      pushFoot: {x: -0.54, y: -0.53, z: -0.58}
+    flight:
+      center: {x: 0.015, y: 1.01, z: 0.02}
+      pelvis: {x: 10, y: 35, z: -4}
+      shoulders: {x: 22, y: 23, z: -12}
+      leadHand: {x: 0.72, y: -0.12, z: 0.18}
+      freeHand: {x: -0.71, y: 0.34, z: -0.2}
+      leadFoot: {x: 0.43, y: -0.3, z: 0.48}
+      pushFoot: {x: -0.32, y: -0.53, z: -0.69}
+    gather:
+      center: {x: -0.035, y: 0.97, z: 0.02}
+      pelvis: {x: 14, y: 18, z: 10}
+      shoulders: {x: 19, y: 32, z: 2}
+      leadHand: {x: 0.52, y: 0.48, z: 0.47}
+      freeHand: {x: -0.55, y: -0.35, z: -0.6}
+      leadFoot: {x: 0.28, y: -0.36, z: 0.18}
+      pushFoot: {x: -0.05, y: -0.38, z: -0.48}
+    step:
+      center: {x: -0.17, y: 0.91, z: 0.035}
+      pelvis: {x: 13, y: 29, z: 29}
+      shoulders: {x: 23, y: 38, z: 13}
+      leadHand: {x: 0.84, y: -0.04, z: 0.18}
+      freeHand: {x: -0.32, y: -0.7, z: 0.09}
+      leadFoot: {x: 0.47, y: -0.65, z: 0.08}
+      pushFoot: {x: 0.14, y: -0.46, z: -0.47}
+  flight:
+    tempo:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0.58
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.21
+        value: 0.94
+        inSlope: 1.9
+        outSlope: 1.9
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.43
+        value: 1.36
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.74
+        value: 1.02
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    drive:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.135
+        value: 0.84
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.33
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    tuck:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0.18
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.43
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.54
+        value: 0.98
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.73
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    unfold:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0.49
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 0.85
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    pushFoot: {x: 0.41, y: -0.62, z: -0.52}
+    leadFoot: {x: -0.27, y: -0.34, z: 0.33}
+    inside: {x: 0.15, y: -0.19, z: 0.24}
+    outside: {x: -0.2, y: -0.31, z: -0.06}
+    trail: {x: -0.18, y: -0.84, z: -0.38}
+    reach: {x: 0.16, y: 0.48, z: 0.3}
+    handLead: 0.26
+    armSweep: 49
+    armRate: 825
+  grapple:
+    reachTime: 0.105
+    releaseTime: 0.16
+    lean: 19
+    extension: 0.969
+    tuck: 0.76
+    width: 0.061
+    tint: {r: 0.43, g: 0.94, b: 1, a: 1}
+  handoff:
+    wallFade: 0.13
+    wallResponse: 0.054
+    pushOff: 0.13
+    reach: {x: 0.12, y: 0.3}
+    presentBoot: 3.1
+    fullReach: 1.35
+  follow:
+    stride: 0.72
+    response:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 1.8
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 8.5
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    beltWave: {x: 22, y: 11, z: 12}
+    edgeWave: {x: 37, y: 19, z: 21}
+    ponytail: {x: -69, y: 23, z: 39}
+  wallLoop: {fileID: 0}

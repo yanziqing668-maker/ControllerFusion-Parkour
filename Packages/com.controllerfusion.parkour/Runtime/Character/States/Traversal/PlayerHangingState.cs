@@ -2,6 +2,8 @@ using UnityEngine;
 
 namespace ControllerFusion
 {
+    internal enum HangPhase { None, Catch, Idle, Left, Right, Drop, Backflip, PullUp, Rise }
+
     public sealed class PlayerHangingState : IState
     {
         private readonly PlayerMovementStateMachine machine;
@@ -24,10 +26,10 @@ namespace ControllerFusion
         public Vector3 HandTarget(float lateral)
         {
             Vector3 end = probe.HandOnEdge(target, lateral);
-            if (Phase != "Left" && Phase != "Right")
+            if (Stage != HangPhase.Left && Stage != HangPhase.Right)
                 return end;
 
-            bool leading = (Phase == "Left") == (lateral < 0f);
+            bool leading = (Stage == HangPhase.Left) == (lateral < 0f);
             float t = leading ? Mathf.InverseLerp(0.14f, 0.48f, progress) :
                 Mathf.InverseLerp(0.48f, 0.78f, progress);
             return Vector3.Lerp(probe.HandOnEdge(previousGrip, lateral), end, Mathf.SmoothStep(0f, 1f, t));
@@ -37,7 +39,10 @@ namespace ControllerFusion
         public float RiseDuration { get; private set; }
         private float exitSpeed;
         internal bool FastCatch { get; private set; }
-        public string Phase { get; private set; }
+        internal HangPhase Stage { get; private set; }
+        // Keep the diagnostic API without making state transitions depend on strings.
+        private static readonly string[] PhaseNames = System.Enum.GetNames(typeof(HangPhase));
+        public string Phase => Stage == HangPhase.None ? null : PhaseNames[(int)Stage];
 
         internal PlayerHangingState(PlayerMovementStateMachine machine, LowClimbProbe probe)
         {
@@ -77,13 +82,13 @@ namespace ControllerFusion
                     carryAlong = runout;
                 }
             }
-            Begin(automatic ? "Rise" : "Catch", automatic ? candidate.Standing : position);
+            Begin(automatic ? HangPhase.Rise : HangPhase.Catch, automatic ? candidate.Standing : position);
             return true;
         }
 
-        private void Begin(string phase, Vector3 end)
+        private void Begin(HangPhase phase, Vector3 end)
         {
-            Phase = phase;
+            Stage = phase;
             PhaseVersion++;
             IdleReady = false;
             start = machine.Player.Motion.Position;
@@ -102,15 +107,15 @@ namespace ControllerFusion
             Vector2 move = input.Movement;
             if (Mathf.Abs(move.x) < 0.3f)
                 lateralLatched = false;
-            if (Phase != "Idle" || !IdleReady)
+            if (Stage != HangPhase.Idle || !IdleReady)
                 return;
 
             if (input.JumpPressed && input.Control.Allows(FusionAbility.Jump))
-                Begin("Backflip", start);
+                Begin(HangPhase.Backflip, start);
             else if (move.y < -0.5f)
-                Begin("Drop", start);
+                Begin(HangPhase.Drop, start);
             else if (move.y > 0.5f && probe.IsStandingValid(target, target.Standing, target.Facing))
-                Begin("PullUp", target.Standing);
+                Begin(HangPhase.PullUp, target.Standing);
             else if (!lateralLatched && Mathf.Abs(move.x) > 0.5f)
             {
                 lateralLatched = true;
@@ -118,7 +123,7 @@ namespace ControllerFusion
                 {
                     previousGrip = target;
                     target = next;
-                    Begin(move.x < 0f ? "Left" : "Right", probe.HangPosition(next));
+                    Begin(move.x < 0f ? HangPhase.Left : HangPhase.Right, probe.HangPosition(next));
                 }
             }
         }
@@ -176,11 +181,11 @@ namespace ControllerFusion
 
         public void PhysicsUpdate()
         {
-            if (Phase == null)
+            if (Stage == HangPhase.None)
                 return;
             var player = machine.Player;
             var motion = player.Motion;
-            if (Phase == "Idle")
+            if (Stage == HangPhase.Idle)
             {
                 if (!target.Wall || !target.Wall.enabled)
                     machine.ChangeState(machine.FallingState);
@@ -192,7 +197,7 @@ namespace ControllerFusion
                 machine.ChangeState(machine.FallingState);
                 return;
             }
-            if (Phase == "Rise")
+            if (Stage == HangPhase.Rise)
             {
                 if (!player.Control.Allows(FusionAbility.Hang) || !target.Wall.enabled ||
                     !target.Support || !target.Support.enabled)
@@ -243,8 +248,8 @@ namespace ControllerFusion
                 player.Motor.Execute(MotionCommand.MovePose(step, riseRotation));
                 return;
             }
-            bool release = Phase == "Drop" || Phase == "Backflip";
-            if (Phase == "Backflip")
+            bool release = Stage == HangPhase.Drop || Stage == HangPhase.Backflip;
+            if (Stage == HangPhase.Backflip)
             {
                 float inward = Vector3.Dot(pending, target.WallNormal);
                 if (inward < 0f)
@@ -254,7 +259,7 @@ namespace ControllerFusion
             }
             Vector3 next = release ? motion.Position + pending :
                 Vector3.Lerp(start, destination, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(progress / 0.94f)));
-            bool cornerHop = aroundCorner && (Phase == "Left" || Phase == "Right");
+            bool cornerHop = aroundCorner && (Stage == HangPhase.Left || Stage == HangPhase.Right);
             if (cornerHop)
             {
                 float t = Mathf.Clamp01(progress / 0.94f);
@@ -265,9 +270,9 @@ namespace ControllerFusion
                     ? Vector3.Lerp(cornerWaypoint, destination, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t * 2f - 1f)))
                     : Vector3.Lerp(start, cornerWaypoint, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t * 2f)));
             }
-            if (Phase == "Left" || Phase == "Right")
+            if (Stage == HangPhase.Left || Stage == HangPhase.Right)
                 next = Vector3.MoveTowards(motion.Position, next, 1.5f * Time.fixedDeltaTime);
-            if (Phase == "PullUp")
+            if (Stage == HangPhase.PullUp)
             {
                 float lift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 0.73f, progress));
                 float inward = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.49f, 0.99f, progress));
@@ -275,7 +280,7 @@ namespace ControllerFusion
                 next.y = Mathf.Lerp(start.y, destination.y, lift);
             }
             bool dropLanded = false;
-            if (Phase == "Drop" && probe.TryDropLanding(next, target.Facing, out Vector3 standing))
+            if (Stage == HangPhase.Drop && probe.TryDropLanding(next, target.Facing, out Vector3 standing))
             {
                 next = standing;
                 dropLanded = true;
@@ -283,7 +288,7 @@ namespace ControllerFusion
             pending = Vector3.zero;
             Quaternion rotation = Quaternion.Slerp(startRotation, target.Facing,
                 Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.1f, 0.82f, progress)));
-            LowClimbTarget collisionTarget = Phase == "PullUp" || cornerHop ? default : target;
+            LowClimbTarget collisionTarget = Stage == HangPhase.PullUp || cornerHop ? default : target;
             if (!probe.CanMoveTraversal(motion.Position, next, rotation, collisionTarget))
             {
                 machine.ChangeState(machine.FallingState);
@@ -301,16 +306,16 @@ namespace ControllerFusion
                             player.Motor.Execute(MotionCommand.MovePose(next, rotation));
                         return;
                     }
-                    bool backflip = Phase == "Backflip";
+                    bool backflip = Stage == HangPhase.Backflip;
                     machine.ChangeState(machine.FallingState);
                     if (backflip)
                         player.Motor.Execute(MotionCommand.ChangeVelocity(target.WallNormal * (2.6f * 2f / 3f) + Vector3.up * 2f));
                 }
-                else if (Phase == "Catch" && FastCatch && machine.Player.Input.SprintHeld &&
+                else if (Stage == HangPhase.Catch && FastCatch && machine.Player.Input.SprintHeld &&
                     machine.ReusableData.MovementInput.y > .5f &&
                     probe.IsStandingValid(target, target.Standing, target.Facing))
-                    Begin("PullUp", target.Standing);
-                else if (Phase == "PullUp")
+                    Begin(HangPhase.PullUp, target.Standing);
+                else if (Stage == HangPhase.PullUp)
                 {
                     if (probe.IsStandingValid(target, motion.Position, motion.Rotation))
                     {
@@ -319,7 +324,7 @@ namespace ControllerFusion
                     else machine.ChangeState(machine.FallingState);
                 }
                 else
-                    Begin("Idle", motion.Position);
+                    Begin(HangPhase.Idle, motion.Position);
                 return;
             }
             player.Motor.Execute(MotionCommand.MovePose(next, rotation));

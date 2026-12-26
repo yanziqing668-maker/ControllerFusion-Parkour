@@ -13,6 +13,7 @@ namespace ControllerFusion.Samples
     {
         private readonly AnimancerComponent mixer;
         readonly MotionSet library;
+        readonly MotionArt art;
         private readonly AnimationClip[] clips = new AnimationClip[(int)BlendPose.HangSwing + 1];
         private readonly FlowProfile.Transition[] settings = new FlowProfile.Transition[(int)BlendPose.HangSwing + 1];
         private FlowProfile.Transition current;
@@ -35,8 +36,10 @@ namespace ControllerFusion.Samples
         internal float LandingWeight => landing && peak > 0 ? Mathf.Clamp01(Weight / peak) * landingMix : 0;
         internal float Weight { get; private set; }
 
-        internal GroundBlend(Animator animator, AnimancerComponent mixer, FlowProfile profile, MotionSet set, System.Func<AnimationClip, bool, AnimationClip> copy)
+        internal GroundBlend(Animator animator, AnimancerComponent mixer, FlowProfile profile, MotionSet set,
+            MotionArt art, System.Func<AnimationClip, bool, AnimationClip> copy)
         {
+            this.art = art;
             library = set;
             root = animator.transform;
             ankleHeight = (animator.leftFeetBottomHeight + animator.rightFeetBottomHeight) * .5f;
@@ -82,6 +85,7 @@ namespace ControllerFusion.Samples
         private AnimancerState airState, riseState;
         private float riseEnd, configuredRiseEnd=-1;
         private float airTime;
+        private float turnBudget;
         // Blender source markers at 30 fps, zero based. Only the aerial section
         // belongs in flight. The remaining frames are authored ground recovery.
         private readonly AirClock frontClock = new AirClock(AirCurve.Front);
@@ -186,10 +190,14 @@ namespace ControllerFusion.Samples
             return true;
         }
 
-        internal bool StartAir(BlendPose slot)
+        internal bool StartAir(BlendPose slot, float secondsToBar = 0)
         {
             if (!clips[(int)slot]) return false;
             Play(slot);
+            // Only the solved bar flight has a known deadline. Leave room for the hand IK
+            // after the rotation. AirClock bounds both source frame speed and play rate.
+            if (secondsToBar > 0)
+                turnBudget = Mathf.Max(.42f, secondsToBar - (library ? library.barReachLead : .125f));
             return true;
         }
 
@@ -234,6 +242,7 @@ namespace ControllerFusion.Samples
                 state.FadeGroup?.SetEasing(Easing.Sine.InOut);
                 airState = Airborne ? state : null;
                 airTime = 0;
+                turnBudget = 0;
                 airClock = slot switch
                 {
                     BlendPose.FrontAir => frontClock, BlendPose.Layout => layoutClock,
@@ -294,8 +303,17 @@ namespace ControllerFusion.Samples
                 riseState.MoveTime(Mathf.Lerp(current.offset, riseEnd, riseProgress), false);
             if (Airborne && airState != null)
             {
+                float? eta = null;
+                if (turnBudget > 0)
+                {
+                    // Ease off on departure and accelerate through the inverted pose.
+                    // Feed the existing source-limited clock, never skip to a frame.
+                    var curve = art.flight.tempo;
+                    float tempo = curve.length > 1 ? curve.Evaluate(Mathf.Clamp01(airTime / turnBudget)) : 1;
+                    eta = Mathf.Max(0, turnBudget - airTime) / Mathf.Clamp(tempo, .4f, 2);
+                }
                 airTime += Time.deltaTime;
-                float localTime=(float)airClock.Advance(Time.deltaTime) / 30f;
+                float localTime=(float)airClock.Advance(Time.deltaTime,eta) / 30f;
                 airState.MoveTime(Mathf.Min(current.clip.length,current.offset+localTime*(current.rate>0 ? current.rate : 1)),false);
             }
             mixer.Evaluate(Time.deltaTime);
@@ -325,16 +343,41 @@ namespace ControllerFusion.Samples
             hasPose = true;
         }
 
+        readonly Quaternion[] transferSource = new Quaternion[(int)HumanBodyBones.LastBone];
+        Vector3 transferHip;
+        bool transferValid, pastTake;
+
+        // A long crossing can outlive the authored Wall Jump take. Detect its
+        // discontinuity on the raw pelvis, before adding the changing reach and stride.
+        internal void GuardTransfer(float progress)
+        {
+            if (progress <= 0) { transferValid = pastTake = false; return; }
+            var hip = live[(int)HumanBodyBones.Hips];
+            if (transferValid && progress > .5f && !pastTake)
+                pastTake = Quaternion.Angle(hip.localRotation, transferSource[(int)HumanBodyBones.Hips]) > 65f ||
+                    (hip.localPosition - transferHip).sqrMagnitude > .15f * .15f;
+            if (pastTake) hip.localPosition = transferHip;
+            else transferHip = hip.localPosition;
+            for (int i = 0; i < live.Length; ++i)
+            {
+                var bone = live[i];
+                if (!bone) continue;
+                if (pastTake) bone.localRotation = transferSource[i];
+                else transferSource[i] = bone.localRotation;
+            }
+            transferValid = true;
+        }
+
         readonly Quaternion[] entryPose = new Quaternion[(int)HumanBodyBones.LastBone];
         bool entryValid;
 
         Vector3 entryOffset;
         float carryAge, carryDuration;
-        bool onPole, onBar, inPoleFlight;
+        bool onPole, onBar, inPoleFlight, capturedBarPose;
         Quaternion displayedHip;
         float wallAge=1;
         bool wasWall;
-        internal float WallBlend => library ? library.wallBlend : .145f;
+        private float WallBlend => library ? library.wallBlend : .145f;
         internal float PrepareWeight(float seconds)
         {
             if(seconds<0)return 0;
@@ -344,7 +387,8 @@ namespace ControllerFusion.Samples
 
         // Motor yaw may change instantly at either end of the orbit. Carry the displayed
         // hips in world axes relative to the moving root, and all other joints in local space.
-        internal void GripTransition(Vector3 root, bool attached, bool horizontal, float age, bool flight, bool landing, bool airborne, bool wall)
+        internal void GripTransition(Vector3 root, bool attached, bool horizontal, float age, bool flight, bool landing,
+            bool airborne, bool wall, bool openingToBar, float transferAge)
         {
             wallAge = wall && !wasWall ? 0 : wallAge+Time.deltaTime;
             wasWall=wall;
@@ -352,6 +396,14 @@ namespace ControllerFusion.Samples
             else if (((onPole || onBar) && airborne) || (inPoleFlight && landing))
             {
                 carryAge = 0;
+                // GripCrossbar runs after this pass. Start the release from the arms
+                // captured after hand IK, keeping the original pelvis and leg tracks.
+                if (onBar && airborne && capturedBarPose)
+                {
+                    const int first = (int)HumanBodyBones.LeftUpperArm;
+                    const int count = (int)HumanBodyBones.RightHand - first + 1;
+                    System.Array.Copy(launchPose, first, entryPose, first, count);
+                }
                 // A relay has only six frames before wall contact. High bar exits need
                 // longer to unwind the nearly horizontal pelvis without a position snap.
                 carryDuration = library ? (onBar ? library.barOut : flight ? library.poleOut : library.recover)
@@ -360,6 +412,7 @@ namespace ControllerFusion.Samples
             else if (!airborne && !landing) carryDuration = 0;
             onPole = attached;
             onBar = horizontal;
+            capturedBarPose = false;
             inPoleFlight = flight;
             carryAge += Time.deltaTime;
             float entryDuration = library ? (horizontal ? library.barIn : library.poleIn) : horizontal ? .105f : .155f;
@@ -371,7 +424,13 @@ namespace ControllerFusion.Samples
             var hips = live[(int)HumanBodyBones.Hips];
             // Follow the moving pose on entry instead of holding the pre-catch frame.
             if (entering) t = 1 - (1 - t) * Mathf.Exp(-Time.deltaTime / .052f);
+            // One pose history for legs and torso, sampled after the directional reach.
+            var timing = art.handoff;
+            float phaseOnWall = transferAge > 0 ? transferAge / timing.pushOff : wall ? wallAge / WallBlend : 1;
+            float wallCarry = entryValid && phaseOnWall < 1
+                ? Mathf.Exp(-Time.deltaTime / timing.wallResponse) * Mathf.SmoothStep(1, 0, phaseOnWall) : 0;
             if (mixing) hips.position = root + Vector3.Lerp(entryOffset, hips.position - root, t);
+            if (wallCarry > 0) hips.position = root + Vector3.Lerp(hips.position - root, entryOffset, wallCarry);
             if (!mixing || entering) entryOffset = hips.position - root;
             for (int i = 0; i < live.Length; i++)
             {
@@ -394,12 +453,17 @@ namespace ControllerFusion.Samples
                         float unlock=Mathf.SmoothStep(0,1,(age-entryDuration)/.12f);
                         q=Quaternion.Slerp(Quaternion.RotateTowards(displayedHip,q,limit),q,unlock);
                     }
-                    if(entryValid && wall && wallAge<WallBlend)
-                    {
-                        float keep=Mathf.Exp(-Time.deltaTime/.040f)*Mathf.SmoothStep(1,0,wallAge/WallBlend);
-                        q=Quaternion.Slerp(q,displayedHip,keep);
-                    }
+                    if (wallCarry > 0) q = Quaternion.Slerp(q, displayedHip, wallCarry);
                     displayedHip=bone.rotation=q;
+                }
+                else if (wallCarry > 0 && (i <= (int)HumanBodyBones.RightHand || i == (int)HumanBodyBones.UpperChest))
+                {
+                    bone.localRotation = q = Quaternion.Slerp(q, entryPose[i], wallCarry);
+                }
+                else if (openingToBar && entryValid && i >= (int)HumanBodyBones.LeftUpperArm &&
+                         i <= (int)HumanBodyBones.RightLowerArm)
+                {
+                    bone.localRotation = q = Quaternion.RotateTowards(entryPose[i], q, art.flight.armRate * Time.deltaTime);
                 }
                 if (!mixing || entering) entryPose[i] = q;
             }
@@ -411,6 +475,7 @@ namespace ControllerFusion.Samples
             for (int i = 0; i < live.Length; i++)
                 if (live[i]) launchPose[i] = live[i].localRotation;
             hasLaunchPose = true;
+            capturedBarPose = onBar;
         }
 
         internal void Apply()
@@ -447,6 +512,16 @@ namespace ControllerFusion.Samples
             }
         }
 
-        internal void Reset() { wasWall=false; wallAge=1; hasLaunchPose = false; entryValid = onPole = onBar = inPoleFlight = false; carryDuration = 0; attack = Weight = 0; Airborne = false; }
+        internal void Reset()
+        {
+            transferValid = pastTake = false;
+            turnBudget = 0;
+            wasWall = false;
+            wallAge = 1;
+            hasLaunchPose = capturedBarPose = false;
+            entryValid = onPole = onBar = inPoleFlight = false;
+            carryDuration = attack = Weight = 0;
+            Airborne = false;
+        }
     }
 }

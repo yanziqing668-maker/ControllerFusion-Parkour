@@ -13,6 +13,7 @@ namespace ControllerFusion
         /// <summary>View-relative movement, with forward on the Y axis.</summary>
         public Vector2 Movement;
         public bool JumpPressed, DashPressed, WalkTogglePressed, SprintPerformed;
+        public bool GrappleHeld;
         public bool TraversePressed, TraverseHeld, LookStarted;
     }
 }

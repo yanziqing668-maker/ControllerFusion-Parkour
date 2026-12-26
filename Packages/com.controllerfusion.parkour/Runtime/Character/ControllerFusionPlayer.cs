@@ -106,6 +106,8 @@ namespace ControllerFusion
         public Transform MainCameraTransform { get; private set; }
         public FusionCameraRig CameraRig => cameraRig;
         internal float ViewYaw => MainCameraTransform != null ? MainCameraTransform.eulerAngles.y : 0f;
+        internal Vector3 ViewMovement => Quaternion.Euler(0f, ViewYaw, 0f) *
+            new Vector3(Input.Movement.x, 0, Input.Movement.y);
         internal float ViewPitch => MainCameraTransform != null ? MainCameraTransform.eulerAngles.x : 0f;
         public RigidbodyMotor Motor { get; private set; }
         public AnimationHandler Animation { get; private set; }
@@ -131,11 +133,23 @@ namespace ControllerFusion
         private bool started;
         private float traverseRequestUntil = float.NegativeInfinity;
 
+        public Vector3? GrappleAnchor => movementStateMachine?.Grapple.Anchor;
+        public Vector3? GrappleTarget => movementStateMachine?.Grapple.Target;
+
+        public bool TryResetPracticePose(Vector3 position, Quaternion rotation)
+        {
+            if (!Motor.TryResetPreviewPose(position, rotation)) return false;
+            movementStateMachine.Grapple.ResetPractice();
+            return true;
+        }
+
         public bool PoleAiming => movementStateMachine?.Pole?.Aiming == true;
         public Vector3? PoleHeading => movementStateMachine?.Pole?.Heading;
         public Vector3 PoleLeft => movementStateMachine.Pole.LeftGrip;
         public Vector3 PoleRight => movementStateMachine.Pole.RightGrip;
         public float CrossingSeconds => movementStateMachine?.JumpingState.CrossingSeconds ?? 0;
+        public float BarFlightSeconds => movementStateMachine?.JumpingState.BarFlightSeconds ?? 0;
+        public Vector3? SwingDestination => movementStateMachine?.SwingDestination;
         public GripTimeline.Snapshot GripFrame => movementStateMachine?.GripFrame ?? default;
         public GripTimeline.Pose GripPose => movementStateMachine?.GripPose ?? default;
         public float GripAge => movementStateMachine?.GripAge ?? 0;
@@ -240,6 +254,7 @@ namespace ControllerFusion
         private void ClearInputRequests()
         {
             traverseRequestUntil = float.NegativeInfinity;
+            movementStateMachine?.Grapple.Cancel();
             movementStateMachine?.ClearWallJump();
             movementStateMachine?.ClearCarryJump();
         }
@@ -253,6 +268,11 @@ namespace ControllerFusion
         private void UpdateMovement()
         {
             Input.Sample();
+            if (movementStateMachine.Grapple.ReadInput())
+            {
+                traverseRequestUntil = float.NegativeInfinity;
+                return;
+            }
             movementStateMachine.HandleInput();
             if (!Control.Allows(FusionAbility.Jump)) movementStateMachine.ClearCarryJump();
             if (Input.JumpPressed && !BarGrip.HasValue)

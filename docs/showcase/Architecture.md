@@ -43,11 +43,18 @@ flowchart TD
 | LateUpdate | 执行序号 20 对齐姿态，30 执行 [WallContactPose](../../Assets/ControllerFusion/Samples/Animation/Playback/WallContactPose.cs) | 骨盆修正后重新求解手臂。镜头不写角色骨骼 |
 | 退出 | 赛道、镜头反馈、[动画会话](../../Assets/ControllerFusion/Samples/Animation/Playback/MotionSession.cs) 依次释放 | 清理自有副本与采样骨架，保留原始配置。只恢复仍由自己持有的引用 |
 
+## 右键挂索的一次往返
+
+1. [FusionInput](../../Packages/com.controllerfusion.parkour/Runtime/Input/FusionInput.cs) 把右键和外部输入统一成按住状态，再从前后两帧识别首次按下。动作许可和当前动作由 [PlayerGrapplingState](../../Packages/com.controllerfusion.parkour/Runtime/Character/States/Traversal/PlayerGrapplingState.cs) 检查。
+2. 挂接后保存碰撞体局部坐标。物理步中重新求出世界挂点，检查遮挡与可达距离。[摆荡计算](../../Packages/com.controllerfusion.parkour/Runtime/Motion/GrappleSwing.cs) 返回速度，RigidbodyMotor 统一执行。松手后从现有速度进入腾空状态。
+3. 演示层读取目标和挂点。[手臂解算](../../Assets/ControllerFusion/Samples/Animation/Playback/GroundContact.Grapple.cs) 完成后，[索线](../../Assets/ControllerFusion/Samples/Bootstrap/GrappleLine.cs) 从手腕画到挂点。核心包可以脱离这套表现独立工作。
+
 ## 配置的生效时机
 
 | 数据源 | 读取边界 | 为什么 |
 |---|---|---|
-| FusionMovementProfile | 抓杆时取得参数 | 同一次摆动遵循同一组运动参数 |
+| FusionMovementProfile | 横杆在抓取时取值，钩索在选点和物理步读取 [GrappleSettings](../../Packages/com.controllerfusion.parkour/Runtime/Configuration/GrappleSettings.cs) | 调整搜索角、牵引和速度上限，无需改动画 |
+| [MotionArt](../../Assets/ControllerFusion/Resources/MotionArt.asset) | 动画会话加载，播放时读取 | 控制手臂伸展、收膝、松手过渡、跑姿和衣发跟随 |
 | [SkylineProfile](../../Assets/ControllerFusion/Samples/Course/SkylineProfile.cs) 布局 | 首次生成赛道 | 障碍、合批标线和提示共用坐标，修改后重新进入 Play |
 | SkylineProfile 转向参数 | 重开路线 | 允许单独调镜头，复用碰撞体 |
 | [CircuitProfile](../../Assets/ControllerFusion/Samples/Course/CircuitProfile.cs) | 重开路线 | 有效规则改变时清空本次会话的五条路线纪录 |

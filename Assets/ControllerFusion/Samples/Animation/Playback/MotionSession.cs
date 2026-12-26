@@ -23,6 +23,9 @@ namespace ControllerFusion.Samples
         private bool boosting;
         private readonly GroundContact contact;
         private readonly MotionSet motions;
+        private readonly bool ownsArt;
+        internal MotionArt Art { get; }
+        internal float WallCycle { get; }
         private readonly GroundBlend blend;
         private bool disposed;
 
@@ -30,6 +33,8 @@ namespace ControllerFusion.Samples
         internal GroundMotionPreview Ground => ground;
         internal GroundContact Contact => contact;
         internal GroundBlend Blend => blend;
+        internal CoatHem Hem { get; }
+        internal PonytailMotion Hair { get; }
         internal bool Active => !disposed && animator && animator.runtimeAnimatorController == preview;
 
         internal static MotionSession Create(Animator animator)
@@ -80,10 +85,19 @@ namespace ControllerFusion.Samples
             priorGround = player.GroundPreview;
             try
             {
+                Art = Resources.Load<MotionArt>(MotionArt.Key);
+                if (!Art)
+                {
+                    Art = ScriptableObject.CreateInstance<MotionArt>();
+                    Art.hideFlags = HideFlags.DontSave;
+                    ownsArt = true;
+                }
                 preview = new AnimatorOverrideController(original);
                 preview.hideFlags = HideFlags.DontSave;
                 // The controller mirrors its left clips on right-hand contacts.
-                preview[baked.Load<AnimationClip>(Root + "Clips/Wall Run.anim")] = run;
+                var wallKey = baked.Load<AnimationClip>(Root + "Clips/Wall Run.anim");
+                var wallSlot = set ? set.Find("Animator/Wall Run") : null;
+                preview[wallKey] = run;
                 preview[baked.Load<AnimationClip>(Root + "Clips/Wall Jump.anim")] = kick;
                 // Direct entry removes the old transition's lead-in. Keep the dash handoff at the same time.
                 OverrideClip(baked, "A_Dash", "P1_CLazyMovement/Mvm_8way_Dash/CLazy@Mvm_Dash", 0.08f);
@@ -92,9 +106,9 @@ namespace ControllerFusion.Samples
                 OverrideClip(baked, "A_LightLanding", "P3_CLazyJump/Jmp_Land/CLazy@Land_Base_Wait");
                 const string idle = "P1_CLazyMovement/Mvm_Idle/CLazy@Idle_Wait_A";
                 OverrideClip(baked, "B_HumanoidIdle", idle, loop: true);
-                contact = new GroundContact(animator, profile);
+                contact = new GroundContact(animator, profile, Art);
                 ground = new GroundMotionPreview(animator, player, set, baked) { Momentum = profile.momentum };
-                blend = new GroundBlend(animator, ground.Mixer, profile, set,
+                blend = new GroundBlend(animator, ground.Mixer, profile, set, Art,
                     (source, turn) => Pose(baked, source, turn));
                 if(!blend.Bound(BlendPose.HangSwing)) foreach (var clip in original.animationClips)
                     if (clip.name == "Hanging Idle") { blend.RegisterHang(clip); break; }
@@ -120,14 +134,19 @@ namespace ControllerFusion.Samples
                     foreach(var slot in set.slots)
                     {
                         if(!slot || !slot.original || !slot.Valid || !slot.id.StartsWith("Animator/"))continue;
-                        if(slot.clip==slot.original && slot.eventDelay==0)continue;
-                        var clip=Object.Instantiate(slot.clip);
+                        // The wall slot already has a preview override. Selecting the
+                        // controller's original clip must replace that override too.
+                        if(slot != wallSlot && slot.clip==slot.original && slot.eventDelay==0)continue;
+                        var source = slot == wallSlot && Art.CanUseLoop(slot) ? Art.wallLoop : slot.clip;
+                        var clip=Object.Instantiate(source);
                         copies.Add(clip);
                         var events=slot.original.events;
                         foreach(var e in events)e.time=Mathf.Min(e.time+slot.eventDelay,clip.length-.01f);
                         clip.events=events;
                         preview[slot.original]=clip;
                     }
+                if (!wallSlot && Art.CanUseLoop(null)) preview[wallKey] = Art.wallLoop;
+                WallCycle = preview[wallKey].length;
                 jog = preview[runKey];
                 boost = baked.Load<AnimationClip>(Root +
                     "CLazyRunnerActionAnimPack/Animations/" + movement + "Boost/CLazy@Mvm_Boost.FBX");
@@ -136,6 +155,8 @@ namespace ControllerFusion.Samples
                 player.GroundPreview = ground;
                 animator.runtimeAnimatorController = preview;
                 body = animator.gameObject.AddComponent<WallContactPose>();
+                Hem = CoatHem.Attach(animator, player, set, Art.follow);
+                Hair = PonytailMotion.Attach(animator, player, set, Art.follow);
             }
             catch
             {
@@ -237,6 +258,8 @@ namespace ControllerFusion.Samples
             // Do not replace a provider installed by another owner.
             if (!ReferenceEquals(player.GroundPreview, activate ? priorGround : ground)) return;
             body.enabled = activate;
+            if (Hem) Hem.enabled = activate;
+            if (Hair) Hair.enabled = activate;
             player.GroundPreview = activate ? ground : priorGround;
             animator.runtimeAnimatorController = activate ? preview : original;
         }
@@ -260,7 +283,10 @@ namespace ControllerFusion.Samples
             if (ground != null && ground.Mixer) Object.Destroy(ground.Mixer.gameObject);
             if (ground != null && player && ReferenceEquals(player.GroundPreview, ground))
                 player.GroundPreview = priorGround;
+            if (Hem) { Hem.enabled = false; Object.Destroy(Hem); }
+            if (Hair) { Hair.enabled = false; Object.Destroy(Hair); }
             if (body) { body.enabled = false; Object.Destroy(body); }
+            if (ownsArt) Object.Destroy(Art);
             if (preview && animator && animator.runtimeAnimatorController == preview) animator.runtimeAnimatorController = original;
             Object.Destroy(preview);
             foreach (var clip in copies) Object.Destroy(clip);

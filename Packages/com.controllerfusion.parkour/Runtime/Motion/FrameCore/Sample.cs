@@ -7,7 +7,7 @@ namespace ControllerFusion.FrameCore
     public enum Valid { Input = 1, Motion = 2, Decision = 4, Presentation = 8, Jump = 16 }
     public enum Support { Unknown, Absent, Present }
     public enum Pose { Other, Falling, Jumping, Rolling, HardLanding, Idle, Running, Sprinting,
-        Vault, Dashing, MediumStopping, HardStopping, Walking, Rising, Sliding, LightLanding, LightStopping }
+        Vault, Dashing, MediumStopping, HardStopping, Walking, Rising, Sliding, LightLanding, LightStopping, Grappling, Count }
     public enum Carry { None, Vault, Roll }
 
     public readonly struct Controls
@@ -72,12 +72,13 @@ namespace ControllerFusion.FrameCore
 
         public bool Has(Valid fields) => (Fields & fields) == fields;
         internal bool Sane => Generation > 0 && Frame >= 0 && Step >= -1 && Time >= 0 &&
-            double.IsFinite(Time) && (uint)Fields <= 31 && (uint)Support <= 2 &&
+            double.IsFinite(Time) && (Fields & ~(Valid.Input | Valid.Motion | Valid.Decision | Valid.Presentation | Valid.Jump)) == 0 &&
+            (uint)Support <= (uint)Support.Present &&
             (!Has(Valid.Input) || float.IsFinite(Input.Move.LengthSquared())) &&
             (!Has(Valid.Jump) || Input.JumpId >= 0) &&
             (!Has(Valid.Motion) || (float.IsFinite(Body.Position.LengthSquared()) &&
                 float.IsFinite(Body.Velocity.LengthSquared()) && float.IsFinite(Body.Yaw))) &&
-            (!Has(Valid.Decision) || ((uint)Choice.Pose <= (uint)Pose.LightStopping && Choice.ActionId >= 0)) &&
-            (!Has(Valid.Presentation) || ((uint)View.Carry <= 2 && float.IsFinite(View.EntrySpeed) && View.EntrySpeed >= 0));
+            (!Has(Valid.Decision) || ((uint)Choice.Pose < (uint)Pose.Count && Choice.ActionId >= 0)) &&
+            (!Has(Valid.Presentation) || ((uint)View.Carry <= (uint)Carry.Roll && float.IsFinite(View.EntrySpeed) && View.EntrySpeed >= 0));
     }
 }

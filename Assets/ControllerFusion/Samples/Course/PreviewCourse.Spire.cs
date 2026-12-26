@@ -15,6 +15,7 @@ namespace ControllerFusion.Samples
         }
         private readonly Span[] spans=new Span[SpireWalls];
         private GameObject originalFinish, spireRoot;
+        private GameObject relayGate;
         private bool longCourse, inSpire;
         private int spireIndex;
         private float spireFloor;
@@ -28,6 +29,7 @@ namespace ControllerFusion.Samples
             spireIndex=weave ? WeaveIndex : 0;
             spireFloor=weave ? weaveSpawn.y : landing.y;
             originalFinish.SetActive(!extended);
+            if (relayGate) relayGate.SetActive(!extended);
             if (extended) EnsureSpire();
             if (spireRoot) spireRoot.SetActive(extended);
         }
@@ -113,7 +115,7 @@ namespace ControllerFusion.Samples
             void Runway(float start,float end,float y,float width)
             {
                 float mid=(start+end)*.5f;
-                Piece("Suspended roof",At(mid,y-1.6f),width,3.2f,end-start,new Color(.38f,.46f,.62f));
+                Piece("Suspended roof",At(mid,y-1.6f),width,3.2f,end-start,new Color(.38f,.46f,.62f,.77f));
                 for (int s=-1;s<=1;s+=2)
                     Piece("Flight edge",At(mid,y+.009f,s*(width*.5f-.14f)),.16f,.014f,end-start,Ice,false);
                 for (float z=start+3;z<end-1;z+=5)
@@ -128,6 +130,7 @@ namespace ControllerFusion.Samples
                 var box=rod.GetComponent<BoxCollider>();
                 box.isTrigger=true;
                 box.enabled=true;
+                PaintGrip(rod);
                 var handle=rod.AddComponent<SwingBar>();
                 handle.FreeSwing=true;
                 return handle;
@@ -192,6 +195,7 @@ namespace ControllerFusion.Samples
             goalAxis=Heading(yaw);
             Runway(0,LandingLength,0,LandingWidth);
             Line(FinishOffset,0,LandingWidth,Color.green);
+            BuildFinish(At(FinishOffset),goalAxis);
             for (int s=-1;s<=1;s+=2)
             {
                 Piece("Finish pillar",At(FinishOffset,4,s*11.3f),.55f,9,.55f,Ink);

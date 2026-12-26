@@ -1,14 +1,22 @@
 namespace ControllerFusion
 {
-    using System;
-    using System.Collections;
-    using System.Collections.Generic;
     using UnityEngine;
 
     public class PlayerFallingState : PlayerAirborneState
     {
 
-        private PlayerFallData fallData;
+        private readonly PlayerFallData fallData;
+        private Vector3? launchVelocity;
+        private bool checkSupport;
+
+        // Bar, wall and cable exits supply their actual launch. Ordinary falls
+        // still clear the vertical component at the apex as before.
+        internal void Launch(Vector3 velocity, bool verifyFloor = false)
+        {
+            launchVelocity = velocity;
+            stateMachine.ChangeState(this);
+            checkSupport = verifyFloor;
+        }
 
         private Vector3 playerPositionOnEnter;
         private Vector3 runout;
@@ -67,7 +75,11 @@ namespace ControllerFusion
 
             stateMachine.ReusableData.MovementSpeedModifier = 0f;
 
-            ResetVerticalVelocity();
+            checkSupport = false;
+            if (launchVelocity is Vector3 velocity)
+                stateMachine.Player.Motor.Execute(MotionCommand.SetVelocity(velocity));
+            else ResetVerticalVelocity();
+            launchVelocity = null;
         }
 
         public override void Exit()
@@ -79,6 +91,11 @@ namespace ControllerFusion
 
         public override void PhysicsUpdate()
         {
+            if (checkSupport)
+            {
+                playerPositionOnEnter.y = Mathf.Max(playerPositionOnEnter.y, stateMachine.Player.Motion.Position.y);
+                if (HasSupport()) { Land(); return; }
+            }
             base.PhysicsUpdate();
 
             if (runout != Vector3.zero && !StillDriving()) runout = Vector3.zero;
@@ -94,8 +111,14 @@ namespace ControllerFusion
 
         }
 
+        // A release can happen while already overlapping the ground trigger.
+        // A vertical wall touching that trigger must not count as a landing.
         protected override void OnContactWithGround(Collider collider)
+        {
+            if (!checkSupport || HasSupport()) Land();
+        }
 
+        private void Land()
         {
             float fallDistance = playerPositionOnEnter.y - stateMachine.Player.transform.position.y;
 

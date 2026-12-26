@@ -6,9 +6,14 @@ namespace ControllerFusion.Samples
     public sealed class WallClipPreview : System.IDisposable
     {
         private readonly Animator animator;
+        private long lastTouchLife;
+        public Vector3? CrossbarTouch { get; private set; }
         private Vector3 gripPoint, poleLeft, poleRight;
         private bool pole, wasSwinging, crossbar, wasAiming, shortLink;
         private float linkAge = 1;
+        private Vector3 linkTarget;
+        private int linkWall;
+        private float kickTime, transferTime, barTime;
         private float gripWeight, style, orbitAge;
         private float gather, gatherMiss;
         private float poleFlightAge, accent, poleSide;
@@ -31,10 +36,11 @@ namespace ControllerFusion.Samples
         private FrameCore.Pose lastState;
         private Vector3 lastAirVelocity;
         private bool lastAirIntent;
-        private float filteredHeight;
-        private bool tracking;
         private int previous;
         private float crossingUntil;
+        private float filteredHeight;
+        private bool tracking;
+        private Vector3 offset;
         private readonly Transform hips, leftFoot, rightFoot;
         private readonly MotionSession session;
         private readonly GroundMotionPreview ground;
@@ -55,13 +61,13 @@ namespace ControllerFusion.Samples
         public bool AutoStyle { get; set; } = true;
         public string Selection { get; private set; } = "Ready";
         private Vector3 approach;
-        private Vector3 offset;
         private Vector3 startPoint;
         public string MotionLabel { get; private set; } = "READY";
         public float Entry { get; private set; }
         public float Travel { get; private set; }
         public bool Active => session.Active;
         public MotionSet Settings => session.Settings;
+        public GrappleStyle GrappleStyle => session.Art.grapple;
 
         public static WallClipPreview Create(Animator animator)
         {
@@ -208,10 +214,19 @@ namespace ControllerFusion.Samples
                     MotionLabel = sprint ? "LAND DRIVE" : "LAND RUN";
                 }
                 bool wideKick = Mathf.Abs(action)==2 && player.Motion.PlanarSpeed > (motions ? motions.kickSpeed : 11.5f);
-                if (wideKick && previous!=action && (player.CrossingSeconds <= 0 || player.CrossingSeconds >= 1f))
+                if (Mathf.Abs(action) == 2 && previous != action)
                 {
-                    var take = motions ? MotionSet.PoseFor(motions.Kick(action)) : action<0 ? BlendPose.SideTwist : BlendPose.FrontAir;
-                    if (blend.StartAir(take)) MotionLabel = AirLabel(take,true);
+                    // Jumping clears its intent at the apex. Latch just this take-off,
+                    // so a bar and an opposing wall use different choreography.
+                    kickTime = 0;
+                    transferTime = player.CrossingSeconds;
+                    barTime = player.BarFlightSeconds;
+                    if (transferTime > 0) MotionLabel = "WALL TRANSFER";
+                    else if (wideKick)
+                    {
+                        var take = motions ? MotionSet.PoseFor(motions.Kick(action)) : action<0 ? BlendPose.SideTwist : BlendPose.FrontAir;
+                        if (blend.StartAir(take,barTime)) MotionLabel = AirLabel(take,true);
+                    }
                 }
                 if (freeJump && state == FrameCore.Pose.Jumping && lastState != state)
                 {
@@ -273,7 +288,16 @@ namespace ControllerFusion.Samples
                 {
                     shortLink = player.ShortSwingLink;
                     linkAge = 1;
-                    if (!wasSwinging) blend.Play(BlendPose.HangSwing);
+                    if (!wasSwinging)
+                    {
+                        linkWall = 0;
+                        if (player.SwingDestination is Vector3 target)
+                        {
+                            linkTarget = target;
+                            linkWall = airProbe.ReceivingSide(target, animator.transform.right);
+                        }
+                        blend.Play(BlendPose.HangSwing);
+                    }
                 }
                 else if (state != FrameCore.Pose.Falling || action != 0) linkAge = 1;
                 else linkAge += Time.deltaTime;
@@ -340,8 +364,12 @@ namespace ControllerFusion.Samples
                 animator.SetInteger(Action, action);
             }
             // A dash transition can otherwise consume most of the first wall contact.
-            if (action != previous && (action == -1 || action == 1))
-                animator.CrossFadeInFixedTime(action < 0 ? Left : Right, 0.13f, 0, 0f);
+            if (action != previous && Mathf.Abs(action) == 1)
+            {
+                float phase = session.Art.wall.entryPhase;
+                animator.CrossFadeInFixedTime(action < 0 ? Left : Right, session.Art.handoff.wallFade,
+                    0, phase * session.WallCycle);
+            }
             if ((state != lastState || previous != 0) && action == 0)
             {
                 switch (state)
@@ -351,17 +379,24 @@ namespace ControllerFusion.Samples
                     case FrameCore.Pose.HardStopping: animator.CrossFadeInFixedTime(SprintStop, .09f, 0, 0f); break;
                     case FrameCore.Pose.Dashing: animator.CrossFadeInFixedTime(Dash, 0.08f, 0, 0f); break;
                     case FrameCore.Pose.Jumping: animator.CrossFadeInFixedTime(Jump, 0.055f, 0, 0f); break;
-                    case FrameCore.Pose.Falling: animator.CrossFadeInFixedTime(Fall, 0.14f, 0, 0f); break;
+                    case FrameCore.Pose.Grappling:
+                        animator.CrossFadeInFixedTime(Fall, GrappleStyle.reachTime, 0, 0f);
+                        MotionLabel = "GRAPPLE";
+                        break;
+                    case FrameCore.Pose.Falling:
+                        if (lastState == FrameCore.Pose.Grappling) MotionLabel = "RELEASE";
+                        else animator.CrossFadeInFixedTime(Fall, 0.14f, 0, 0f);
+                        break;
                     case FrameCore.Pose.LightLanding: animator.CrossFadeInFixedTime(Land, .185f, 0, .125f); break;
                     case FrameCore.Pose.Rolling: animator.CrossFadeInFixedTime(Roll, 0.08f, 0, 0f); break;
                 }
             }
             changed = state != lastState || action != previous;
             // Contact-locked climbs, hanging and wall actions own their exact pose.
-            bool free = moving || resting || state == FrameCore.Pose.Dashing ||
+            bool free = moving || resting || state == FrameCore.Pose.Grappling || state == FrameCore.Pose.Dashing ||
                 state == FrameCore.Pose.Jumping || state == FrameCore.Pose.Falling ||
                 state == FrameCore.Pose.Rolling;
-            transitionDuration = Mathf.Abs(action) == 1 ? .14f : !free || action != 0 ? 0 : resting ? .22f : moving ? .16f : .105f;
+            transitionDuration = !free || action != 0 ? 0 : resting ? .22f : moving ? .16f : .105f;
             lastState = state;
             previous = action;
         }
@@ -369,21 +404,28 @@ namespace ControllerFusion.Samples
         // Keep the sampled ankles on the visible side of the wall. Never move the Rigidbody.
         public void AlignPose(LayerMask layers)
         {
+            CrossbarTouch = null;
             if (Time.deltaTime <= 0f || !session.Active || !animator.isActiveAndEnabled) return;
             blend.Apply();
             if (lastState == FrameCore.Pose.Rising)
                 contact.StepOnWall(player.ActiveHang);
             if (!tallVault && lastState == FrameCore.Pose.Vault && player.MotionFrames.Current.View.EntrySpeed > 7f)
                 contact.FreeVaultArm(settleVault);
+            contact.ShapeSprint(lastState, player.Motion.PlanarSpeed, previous == 0 && ground.Brace <= 0 && !drivingOut);
             blend.EaseTransition(changed, transitionDuration);
+            bool wallFlight = Mathf.Abs(previous) == 2 && !player.BarGrip.HasValue;
+            if (wallFlight) kickTime += Time.deltaTime;
+            float crossing = wallFlight && transferTime > 0 ? kickTime / transferTime : 0;
+            blend.GuardTransfer(crossing);
             // Carry lean through rapidly chained arcs without delaying the pivot hand.
             bankPose = previous == 0 ? Mathf.MoveTowards(bankPose, ground.Bank, 10f * Time.deltaTime) : 0;
             contact.Corner(ground.Brace > 0 ? ground.Bank : bankPose, ground.Brace);
             if (pushPower > 0 && pushAge < .39f)
                 contact.Drive(pushAge, pushPower);
+            var poseMotion = player.Motion;
             contact.Approach((freeJump || lastState == FrameCore.Pose.Falling) && !blend.TrickInProgress && previous == 0, previous == 0 && (lastState == FrameCore.Pose.Sprinting ||
                 lastState == FrameCore.Pose.Running || lastState == FrameCore.Pose.Walking || lastState == FrameCore.Pose.LightLanding),
-                player.Motion.VerticalSpeed);
+                poseMotion.VerticalSpeed);
             if (blend.LandingWeight > 0) contact.Cushion(blend.LandingWeight);
             if (landingStop) contact.Absorb(settleTime, landingSpeed);
             contact.Release(lastState == FrameCore.Pose.Walking || lastState == FrameCore.Pose.Running
@@ -415,10 +457,13 @@ namespace ControllerFusion.Samples
                 }
                 // A missed final ray should not undo the brace one frame before contact.
                 gatherMiss=remaining<0 ? gatherMiss+Time.deltaTime : 0;
-                float targetGather=remaining<0 && gatherMiss<.055f && gather>.65f && player.Motion.Velocity.y<0 ? gather : blend.PrepareWeight(remaining);
+                float targetGather=remaining<0 && gatherMiss<.055f && gather>.65f && poseMotion.VerticalSpeed<0 ? gather : blend.PrepareWeight(remaining);
                 gather=Mathf.MoveTowards(gather,targetGather,Time.deltaTime*6);
             }
             else gather=Mathf.MoveTowards(gather,0,Time.deltaTime*8);
+            contact.ShapeLandingStride(lastState, poseMotion,
+                previous == 0 && ground.Brace <= 0 && !drivingOut,
+                blend.TrickInProgress, player.SwingPhase.HasValue, poleFlight, gather);
             if(gather>0 && (poleFlight || lastState==FrameCore.Pose.Rolling || lastState==FrameCore.Pose.LightLanding))
             {
                 contact.PrepareRoll(gather,poleSide);
@@ -431,10 +476,30 @@ namespace ControllerFusion.Samples
                 contact.DriveOut(drive, poleSide);
                 MotionLabel = "DRIVE OUT";
             }
-            if (linkAge < .52f)
+            if (linkWall == 0 && linkAge < .52f)
             {
                 float spread = Mathf.SmoothStep(0, 1, linkAge / .22f) * Mathf.SmoothStep(1, 0, (linkAge - .26f) / .26f);
                 contact.FlightAccent(.72f * spread, style < 0 ? -1 : 1);
+            }
+            if (linkWall != 0 && linkAge < 1 && previous == 0 && lastState == FrameCore.Pose.Falling)
+            {
+                var toWall = Vector3.ProjectOnPlane(linkTarget - poseMotion.Position, Vector3.up);
+                float lead = motions ? motions.wallReachDistance : 6.5f;
+                float distance = toWall.magnitude;
+                var handoff = session.Art.handoff;
+                float reach = Mathf.InverseLerp(lead, Mathf.Min(lead - .01f, handoff.fullReach), distance);
+                float released = Mathf.InverseLerp(handoff.reach.x, Mathf.Max(handoff.reach.x + .01f, handoff.reach.y), linkAge);
+                float extend = Mathf.InverseLerp(Mathf.Min(lead, handoff.presentBoot), 0, distance);
+                contact.MeetWall(linkWall, Mathf.SmoothStep(0, 1, reach * released),
+                    Mathf.SmoothStep(0, 1, extend), linkAge);
+            }
+            if (wallFlight)
+            {
+                int side = previous < 0 ? -1 : 1;
+                if (transferTime > 0)
+                    contact.CrossWall(-side, crossing, motions ? motions.transferStride : 1);
+                else if (barTime > 0 && blend.TrickInProgress)
+                    contact.TurnToBar(side, kickTime / barTime);
             }
             if (player.BarGrip is Vector3 bar)
             {
@@ -454,7 +519,11 @@ namespace ControllerFusion.Samples
             else { orbitAge = 0; gripWeight = Mathf.MoveTowards(gripWeight, 0, Time.deltaTime / .095f); }
             var pose = player.GripPose;
             if (player.SwingPhase.HasValue)
+            {
                 contact.SwingPose(pose, gripPoint);
+                if (shortLink && lastTouchLife == player.GripFrame.Life)
+                    contact.CrossbarMotion(pose, gripPoint, orbitAge, style);
+            }
             else if (!player.BarGrip.HasValue) contact.ReleaseSwing(lastState == FrameCore.Pose.Falling ? 0 : gripWeight);
             if (player.PoleHeading.HasValue)
                 contact.HoldPole(poleLeft, poleRight, (float)pose.Load, orbitAge, (float)pose.Hip, (float)pose.Extension);
@@ -464,26 +533,49 @@ namespace ControllerFusion.Samples
                 airProbe.AnticipateGrip(contact);
             blend.GripTransition(animator.transform.position, player.PoleHeading.HasValue, player.SwingPhase.HasValue, orbitAge, poleFlight,
                 moving || lastState == FrameCore.Pose.Rolling || lastState == FrameCore.Pose.LightLanding,
-                lastState == FrameCore.Pose.Falling, Mathf.Abs(previous)==1);
+                lastState == FrameCore.Pose.Falling, Mathf.Abs(previous)==1,
+                wallFlight && barTime > 0 && blend.TrickInProgress, crossing > 0 ? kickTime : 0);
             if (pose.Residual > 0 && lastState == FrameCore.Pose.Falling && previous == 0)
             {
                 bool fromPole = player.GripFrame.Bar == GripTimeline.Bar.Vertical;
                 contact.FollowThrough(player.GripAge, fromPole, fromPole ? poleSide : style);
+                if (!fromPole && shortLink && !blend.TrickInProgress && lastTouchLife == player.GripFrame.Life)
+                    contact.CrossbarRelease(pose, player.GripAge, style);
             }
-            if (player.SwingPhase.HasValue) contact.GripCrossbar(gripPoint, gripWeight, style);
+            if (player.SwingPhase.HasValue)
+            {
+                long life = player.GripFrame.Life;
+                contact.GripCrossbar(gripPoint, gripWeight, style, life);
+                if (lastTouchLife != life && orbitAge <= .14f)
+                {
+                    CrossbarTouch = contact.CrossbarTouch(gripPoint, style);
+                    if (CrossbarTouch.HasValue) lastTouchLife = life;
+                }
+            }
             if (player.PoleHeading.HasValue && orbitAge < .185f)
                 contact.SecurePole(poleSide > 0 ? poleRight : poleLeft, poleSide > 0, orbitAge);
             contact.ReleaseHands(player.BarGrip.HasValue, lastState == FrameCore.Pose.Falling);
-            contact.EaseWallEntry(lastState == FrameCore.Pose.Jumping || lastState == FrameCore.Pose.Falling,
-                Mathf.Abs(previous) == 1,blend.WallBlend);
-            if (!freeJump && !poleFlight && !(crossbar && blend.TrickInProgress)) blend.CaptureLaunchPose();
-            if (previous == 0 && offset.sqrMagnitude < 0.000001f) { tracking = false; return; }
+            bool holdLaunch = (crossbar || barTime > 0 && Mathf.Abs(previous) == 2) && blend.TrickInProgress;
+            if (!freeJump && !poleFlight && !holdLaunch) blend.CaptureLaunchPose();
+            if (moving || lastState == FrameCore.Pose.Dashing || Mathf.Abs(previous) == 1)
+            {
+                float lead = Vector3.Dot(leftFoot.position - rightFoot.position, animator.transform.forward);
+                var stride = session.Art.follow.Sample(lead, poseMotion.PlanarSpeed);
+                if (session.Hem) session.Hem.Stride = stride;
+                if (session.Hair) session.Hair.Stride = stride;
+            }
+            contact.Grapple(player.GrappleAnchor, lastState == FrameCore.Pose.Falling, poseMotion.Velocity);
+            if (previous == 0 && !contact.WallDriveActive && offset.sqrMagnitude < 0.000001f) { tracking = false; return; }
             Vector3 desired = Vector3.zero;
+            Vector3 wallPoint = default, wallNormal = default;
             if ((previous == 1 || previous == -1) &&
                 Physics.Raycast(animator.transform.position + Vector3.up * 0.55f,
                     animator.transform.right * previous, out var hit, 0.85f, layers, QueryTriggerInteraction.Ignore) &&
                 hit.collider.TryGetComponent<WallTraversalSurface>(out _))
             {
+                wallPoint = hit.point;
+                wallNormal = hit.normal;
+                if (session.Hem) session.Hem.ObserveWall(wallPoint, wallNormal);
                 float nearest = Mathf.Min(Vector3.Dot(leftFoot.position - hit.point, hit.normal),
                     Vector3.Dot(rightFoot.position - hit.point, hit.normal));
                 // Smooth in character space, so the vertical arc and the wall's curvature stay intact.
@@ -492,7 +584,7 @@ namespace ControllerFusion.Samples
                 filteredHeight = tracking ? Mathf.Lerp(filteredHeight, height, 1f - Mathf.Exp(-12f * Time.deltaTime)) : height;
                 tracking = true;
                 float clearance = Vector3.Dot(hips.position - hit.point, hit.normal);
-                float shift = Mathf.Max(0.52f - clearance, 0.035f - nearest);
+                float shift = Mathf.Max(session.Art.wall.hipDistance - clearance, 0.035f - nearest);
                 desired = hit.normal * Mathf.Clamp(shift, 0f, 0.28f);
                 float vertical = Mathf.Clamp(filteredHeight - height, -0.09f, 0.09f);
                 offset.y = desired.y = vertical;
@@ -501,17 +593,29 @@ namespace ControllerFusion.Samples
             float response = tracking ? 36f : 18f;
             offset = Vector3.Lerp(offset, desired, 1f - Mathf.Exp(-response * Time.deltaTime));
             if (offset.sqrMagnitude > 0.000001f) hips.position += offset;
-            contact.WallReach(previous, layers);
+            contact.WallDrive(previous, Time.deltaTime,
+                lastState == FrameCore.Pose.Falling && !blend.TrickInProgress && !player.BarGrip.HasValue,
+                wallPoint, wallNormal, wallFlight && (transferTime > 0 || barTime > 0 && blend.TrickInProgress));
+        }
+
+        public void ResetSecondaryMotion()
+        {
+            if (session.Hem) session.Hem.ClearPose();
+            if (session.Hair) session.Hair.ClearPose();
         }
 
         public void Toggle()
         {
+            CrossbarTouch = null;
+            lastTouchLife = player.GripFrame.Life;
             drivingOut = poleFlight = wasAiming = false;
             wasSwinging = crossbar = pole = shortLink = false;
             gather=gatherMiss=0;
             gripWeight = style = orbitAge = 0;
             linkAge = 1;
             crossingUntil = 0;
+            kickTime = transferTime = barTime = 0;
+            linkWall = 0;
             pushPower = bankPose = 0;
             settling = hardStop = landingStop = false;
             settleTime = 0;

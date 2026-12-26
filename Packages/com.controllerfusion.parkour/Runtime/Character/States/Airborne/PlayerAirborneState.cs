@@ -1,7 +1,5 @@
 namespace ControllerFusion
 {
-    using System.Collections;
-    using System.Collections.Generic;
     using UnityEngine;
 
     public class PlayerAirborneState : PlayerMovementState
@@ -32,6 +30,16 @@ namespace ControllerFusion
             stateMachine.ChangeState(stateMachine.LightLandingState);
         }
 
+        protected bool HasSupport()
+        {
+            var player = stateMachine.Player;
+            var motion = player.Motion;
+            var centre = player.ColliderUtility.CapsuleColliderData.Collider.bounds.center;
+            return motion.VerticalSpeed <= 0 && Physics.Raycast(centre, Vector3.down, out var hit,
+                centre.y - motion.Position.y + .08f, player.LayerData.GroundLayer, QueryTriggerInteraction.Ignore) &&
+                hit.normal.y >= .6f;
+        }
+
         // Only ordinary jumps and free fall opt in. Wall kicks keep their ballistic arc.
         protected void SteerInAir()
         {
@@ -41,8 +49,7 @@ namespace ControllerFusion
             Vector3 planar = GetPlayerHorizontalVelocity();
             float speed = planar.magnitude;
             if (speed < 0.1f) return;
-            Vector3 direction = Quaternion.Euler(0f, stateMachine.Player.ViewYaw, 0f) *
-                new Vector3(input.x, 0f, input.y).normalized;
+            Vector3 direction = stateMachine.Player.ViewMovement.normalized;
             float acceleration = Mathf.Max(0, stateMachine.Player.Momentum.airAcceleration);
             Vector3 delta = Vector3.ClampMagnitude(direction * speed - planar,
                 acceleration * Time.fixedDeltaTime * Mathf.Clamp01(input.magnitude));

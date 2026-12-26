@@ -7,6 +7,8 @@ namespace ControllerFusion.Samples
     {
         private readonly ControllerFusionPlayer player;
         private readonly WallRunFeedback lens;
+        private readonly PracticeView view;
+        private readonly GrappleLine grapple;
         private bool disposed;
 
         public WallClipPreview Playback { get; }
@@ -18,15 +20,17 @@ namespace ControllerFusion.Samples
             if (!player || !player.TryGetComponent(out Animator animator)) return null;
             var playback = WallClipPreview.Create(animator);
             if (playback == null) return null;
-            try { return new ParkourSession(player, playback); }
+            try { return new ParkourSession(player, animator, playback); }
             catch { playback.Dispose(); throw; }
         }
 
-        private ParkourSession(ControllerFusionPlayer player, WallClipPreview playback)
+        private ParkourSession(ControllerFusionPlayer player, Animator animator, WallClipPreview playback)
         {
             this.player = player;
             Playback = playback;
             lens = WallRunFeedback.Attach(player, playback.Settings);
+            view = new PracticeView(player, lens);
+            grapple = new GrappleLine(player, animator, playback.GrappleStyle);
         }
 
         public void Tick(in AirStyleInput input)
@@ -38,19 +42,25 @@ namespace ControllerFusion.Samples
 
         public void AlignPose()
         {
-            if (!disposed) Playback.AlignPose(player.LayerData.GroundLayer);
+            if (disposed) return;
+            Playback.AlignPose(player.LayerData.GroundLayer);
+            grapple.Draw();
+            if (Playback.CrossbarTouch is Vector3 point) view.ShowCrossbarTouch(point);
         }
 
         public void Restart(PracticeRoute route, bool nextLane = false)
         {
             if (disposed) return;
-            Course ??= new PreviewCourse(new PracticeView(player, lens));
+            Course ??= new PreviewCourse(view);
+            Playback.ResetSecondaryMotion();
             Course.Restart(player, route, nextLane);
         }
 
         public void Return()
         {
-            if (!disposed) Course?.Return(player);
+            if (disposed) return;
+            Playback.ResetSecondaryMotion();
+            Course?.Return(player);
         }
 
         public void ToggleController()
@@ -69,6 +79,7 @@ namespace ControllerFusion.Samples
         {
             if (disposed) return;
             disposed = true;
+            grapple.Dispose();
             try { Course?.Dispose(); }
             finally
             {

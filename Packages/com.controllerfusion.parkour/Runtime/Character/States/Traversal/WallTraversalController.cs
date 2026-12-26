@@ -10,7 +10,6 @@ namespace ControllerFusion
         private IState currentState => machine.CurrentState;
         private PlayerJumpingState JumpingState => machine.JumpingState;
         private PlayerFallingState FallingState => machine.FallingState;
-        private PlayerStateReusableData ReusableData => machine.ReusableData;
         private bool IsAirborne => machine.IsAirborne;
         private readonly WallContactProbe wallProbe;
         private readonly PlayerWallRunningState wallRunning;
@@ -25,15 +24,7 @@ namespace ControllerFusion
         internal int WallAnimation => currentState == wallRunning ? wallRunning.AnimationSide :
             currentState == JumpingState ? JumpingState.WallAnimation : 0;
 
-        internal Vector3 MoveDirection
-        {
-            get
-            {
-                Vector2 move = ReusableData.MovementInput;
-                return Quaternion.Euler(0f, Player.ViewYaw, 0f) *
-                    new Vector3(move.x, 0f, move.y);
-            }
-        }
+        internal Vector3 MoveDirection => Player.ViewMovement;
 
         internal void ClearWallJump() => wallJumpRequestUntil = float.NegativeInfinity;
 

@@ -19,6 +19,7 @@ namespace ControllerFusion.Samples
             if (keys.lKey.wasPressedThisFrame) session.Restart(PracticeRoute.Window);
             if (keys.kKey.wasPressedThisFrame) session.Restart(PracticeRoute.Flight);
             if (keys.f12Key.wasPressedThisFrame) session.Restart(PracticeRoute.AirRelay);
+            if (keys.digit9Key.wasPressedThisFrame) session.Restart(PracticeRoute.Grapple);
             if (keys.digit6Key.wasPressedThisFrame) session.Restart(PracticeRoute.Summit);
             if (keys.digit8Key.wasPressedThisFrame) session.Restart(PracticeRoute.Weave);
             if (keys.digit7Key.wasPressedThisFrame) session.Restart(PracticeRoute.Spire);

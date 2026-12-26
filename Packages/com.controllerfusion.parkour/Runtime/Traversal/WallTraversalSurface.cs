@@ -11,8 +11,12 @@ namespace ControllerFusion
 
         // Solve once at takeoff. Leave the Motor and the ordinary grip probe in charge of flight.
         internal bool TryLaunch(Vector3 root, WallContact contact, out Vector3 velocity)
+            => TryLaunch(root, contact, out velocity, out _);
+
+        internal bool TryLaunch(Vector3 root, WallContact contact, out Vector3 velocity, out float seconds)
         {
             velocity = default;
+            seconds = 0;
             if (!KickTarget || !KickTarget.isActiveAndEnabled) return false;
             Vector3 delta = KickTarget.transform.position - root;
             Vector3 flat = Vector3.ProjectOnPlane(delta,Vector3.up);
@@ -32,6 +36,7 @@ namespace ControllerFusion
             float apex=Mathf.Sqrt(2*rise/g);
             float desired=Mathf.Max(travel.magnitude/21f,Mathf.Clamp(apex,.6f,1.05f));
             float time=Mathf.Ceil(desired/dt)*dt;
+            seconds=time;
             velocity=travel/time+Vector3.up*(rise/time+.5f*g*(time+dt));
             return true;
         }

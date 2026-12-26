@@ -40,6 +40,7 @@ namespace ControllerFusion
         internal bool Swinging => bar && bar.FreeSwing && !Vertical;
         internal float Phase => phase;
         internal bool ShortLink => Swinging && (bar.FlightTarget.HasValue || bar.ForwardLink);
+        internal Vector3? Destination => Swinging && bar.PreserveTransfer ? bar.FlightTarget : null;
         float entryRate;
         double poleArc;
         internal float PolePhase => Vertical ? (float)(poleArc - orbit.Current.RemainingAngle) + turn : 0;
@@ -93,30 +94,21 @@ namespace ControllerFusion
                 if (!(hits[i] is BoxCollider box) || !box.isTrigger ||
                     !box.TryGetComponent(out SwingBar candidate) || !candidate.isActiveAndEnabled) continue;
                 if (!candidate.Vertical && ((!driving && !candidate.FreeSwing) || m.VerticalSpeed < -4)) continue;
-                var t = box.transform;
-                var center = t.TransformPoint(box.center);
                 if (candidate.Vertical)
                 {
-                    if (TryPole(candidate, box, center, dir)) return true;
+                    if (TryPole(candidate, box, box.transform.TransformPoint(box.center), dir)) return true;
                     continue;
                 }
-                float side = Vector3.Dot(m.Position - center, t.right);
-                if (Mathf.Abs(t.right.y) > .01f || Mathf.Abs(side) + .32f > box.size.x * Mathf.Abs(t.lossyScale.x) * .5f) continue;
-                forward = Vector3.Cross(t.right, Vector3.up).normalized;
-                if (Vector3.Dot(forward, dir) < 0) forward = -forward;
-                if (Vector3.Dot(forward, dir) < .88f) continue;
-                anchor = center + t.right * side;
+                if (!SwingBar.TryProjectCrossbar(box, m.Position, dir, out var point, out var heading)) continue;
+                anchor = point;
+                forward = heading;
                 var delta = anchor - m.Position;
                 float lead = Vector3.Dot(delta, forward);
                 radius = delta.magnitude;
                 // Wall transfers can cover over 40 cm per tick. Keep the real swing
                 // radius and angle at capture, with no root snap or global reach change.
-                if (candidate.WallCatch)
-                {
-                    if (lead < .30f || lead > 1.14f || delta.y < 1.26f ||
-                        radius < 1.45f || radius > 2.04f) continue;
-                }
-                else if (lead < .48f || lead > .93f || delta.y < 1.28f || radius < 1.58f || radius > 1.96f) continue;
+                var reach = p.Data.CatchReach(candidate.WallCatch);
+                if (lead < candidate.MinimumCrossbarLead || !reach.Allows(lead, delta.y, radius)) continue;
                 angle = -Mathf.Atan2(lead, delta.y);
                 facing = Quaternion.LookRotation(forward);
                 speed = Mathf.Clamp(Vector3.Dot(m.Velocity, forward) * .83f, 5, 8);
@@ -325,11 +317,7 @@ namespace ControllerFusion
             p.Motor.Execute(MotionCommand.MovePose(next, facing));
         }
 
-        void Drop(Vector3 velocity)
-        {
-            machine.ChangeState(machine.FallingState);
-            machine.Player.Motor.Execute(MotionCommand.SetVelocity(velocity));
-        }
+        void Drop(Vector3 velocity) => machine.FallingState.Launch(velocity);
 
         public void Exit()
         {

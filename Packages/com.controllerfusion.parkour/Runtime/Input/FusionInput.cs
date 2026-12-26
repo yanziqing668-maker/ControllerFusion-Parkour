@@ -27,6 +27,9 @@ namespace ControllerFusion
         internal bool JumpPressed => frame.JumpPressed;
         internal bool TraversePressed => frame.TraversePressed;
         internal bool TraverseHeld => frame.TraverseHeld;
+        internal bool GrappleHeld => frame.GrappleHeld;
+        internal bool GrapplePressed { get; private set; }
+        internal bool HasGrapple => source != null || PlayerActions?.Grapple != null;
 
         internal event Action MovementStarted, MovementPerformed, MovementCanceled;
         internal event Action WalkToggleStarted, LookStarted, DashStarted, JumpStarted, SprintPerformed;
@@ -39,6 +42,7 @@ namespace ControllerFusion
             SourceChanged?.Invoke();
             SetMovement(Vector2.zero);
             frame = default;
+            GrapplePressed = false;
         }
 
         internal event Action SourceChanged;
@@ -86,9 +90,13 @@ namespace ControllerFusion
                 next.JumpPressed = PlayerActions.Jump.WasPressedThisFrame();
                 next.TraversePressed = PlayerActions.Traverse.WasPressedThisFrame();
                 next.TraverseHeld = PlayerActions.Traverse.IsPressed();
+                // Custom action maps created before Grapple remain valid.
+                next.GrappleHeld = PlayerActions.Grapple?.IsPressed() == true;
             }
 
             SetMovement(CanMove ? Vector2.ClampMagnitude(next.Movement, 1f) : Vector2.zero);
+            GrapplePressed = next.GrappleHeld && !frame.GrappleHeld;
+            frame.GrappleHeld = next.GrappleHeld;
             frame.JumpPressed = next.JumpPressed;
             frame.TraversePressed = next.TraversePressed;
             frame.TraverseHeld = next.TraverseHeld;
@@ -146,6 +154,7 @@ namespace ControllerFusion
         {
             SetMovement(Vector2.zero);
             frame = default;
+            GrapplePressed = false;
             playerMap?.Disable();
         }
 
@@ -164,6 +173,7 @@ namespace ControllerFusion
             public InputAction Sprint { get; }
             public InputAction Jump { get; }
             public InputAction Traverse { get; }
+            public InputAction Grapple { get; }
 
             private PlayerActionSet(InputActionMap map)
             {
@@ -174,6 +184,7 @@ namespace ControllerFusion
                 Sprint = map.FindAction("Sprint");
                 Jump = map.FindAction("Jump");
                 Traverse = map.FindAction("Traverse");
+                Grapple = map.FindAction("Grapple");
             }
 
             internal static bool TryCreate(InputActionMap map, out PlayerActionSet actions)
