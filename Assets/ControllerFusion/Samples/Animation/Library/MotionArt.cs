@@ -28,6 +28,11 @@ namespace ControllerFusion.Samples
     [System.Serializable]
     public sealed class GrappleStyle
     {
+        [Tooltip("按绳索方向采样腾空姿势。留空时使用悬挂底姿。")]
+        [InspectorName("持索腾空片段")] public AnimationClip swing;
+        [InspectorName("持索片段混合"), Range(0, 1)] public float swingWeight = .54f;
+        [InspectorName("每次翻转（秒）"), Range(.60f, .95f)] public float turnSeconds = .64f;
+        [InspectorName("落地准备（秒）"), Range(.12f, .35f)] public float landingLead = .18f;
         [InspectorName("出手时间（秒）"), Range(.04f, .25f)] public float reachTime = .105f;
         [InspectorName("松手过渡（秒）"), Range(.04f, .3f)] public float releaseTime = .16f;
         [InspectorName("上身后仰（度）"), Range(0, 35)] public float lean = 19;

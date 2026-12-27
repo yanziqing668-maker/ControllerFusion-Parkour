@@ -86,6 +86,8 @@ namespace ControllerFusion.Samples
         private float riseEnd, configuredRiseEnd=-1;
         private float airTime;
         private float turnBudget;
+        private bool barTempo;
+        private AnimancerState grapplePose;
         // Blender source markers at 30 fps, zero based. Only the aerial section
         // belongs in flight. The remaining frames are authored ground recovery.
         private readonly AirClock frontClock = new AirClock(AirCurve.Front);
@@ -190,14 +192,33 @@ namespace ControllerFusion.Samples
             return true;
         }
 
-        internal bool StartAir(BlendPose slot, float secondsToBar = 0)
+        // Use the hanging layer for the cable too. The sampled swing follows
+        // the line angle instead of looping when the player hangs for longer.
+        internal void Swing(Vector3 towardAnchor, bool entering)
         {
-            if (!clips[(int)slot]) return false;
+            if (entering)
+            {
+                var clip = art.grapple.swing;
+                Play(BlendPose.HangSwing, swing: clip && clip.humanMotion ? clip : null);
+            }
+            if (grapplePose == null) return;
+            float forward = Vector3.Dot(towardAnchor.normalized, root.forward);
+            float phase = Mathf.InverseLerp(.9f, -.65f, forward);
+            grapplePose.MoveTime(phase * grapplePose.Length, false);
+        }
+
+        internal bool StartAir(BlendPose slot, float secondsToBar = 0, float turnSeconds = 0)
+        {
+            if (!clips[(int)slot] || settings[(int)slot] == null || settings[(int)slot].weight <= 0)
+                return false;
             Play(slot);
-            // Only the solved bar flight has a known deadline. Leave room for the hand IK
-            // after the rotation. AirClock bounds both source frame speed and play rate.
-            if (secondsToBar > 0)
+            // Bar catches use the authored tempo and leave room for hand IK.
+            // Timed turns release on their own deadline. Both use the bounded AirClock.
+            barTempo = secondsToBar > 0;
+            if (barTempo)
                 turnBudget = Mathf.Max(.42f, secondsToBar - (library ? library.barReachLead : .125f));
+            else if (turnSeconds > 0)
+                releaseAt = turnBudget = turnSeconds;
             return true;
         }
 
@@ -219,7 +240,7 @@ namespace ControllerFusion.Samples
             palette.Played(cell);
         }
 
-        internal void Play(BlendPose slot, float duration = 1, FlowProfile.Transition custom=null, ClipTransition transition=null)
+        internal void Play(BlendPose slot, float duration = 1, FlowProfile.Transition custom=null, ClipTransition transition=null, AnimationClip swing=null)
         {
             if (settings[(int)slot] == null) { Reset(); return; }
             bool fromTrick = Airborne && Weight > 0;
@@ -233,13 +254,14 @@ namespace ControllerFusion.Samples
             landingRamp = 0;
             if (trickLanding) fade = Mathf.Max(.155f, fade);
             idle = slot == BlendPose.Idle || slot == BlendPose.LandingIdle;
-            var clip = transition?.Clip ?? clips[(int)slot];
+            var clip = swing ? swing : transition?.Clip ?? clips[(int)slot];
             if (!clip || current.weight <= 0) { Reset(); return; }
             var restore = OptionalWarning.DynamicAnimation.DisableTemporarily();
             try
             {
                 var state = transition != null ? mixer.Play(transition, fade, FadeMode.FromStart) : Weight > 0 ? mixer.Play(clip, fade) : mixer.Play(clip);
                 state.FadeGroup?.SetEasing(Easing.Sine.InOut);
+                grapplePose = swing ? state : null;
                 airState = Airborne ? state : null;
                 airTime = 0;
                 turnBudget = 0;
@@ -255,13 +277,13 @@ namespace ControllerFusion.Samples
                 riseState = rising ? state : null;
                 float end = configuredRiseEnd<0 && current.clip.name.Contains("Wall_Climb_Exit_Run") ? .8f : configuredRiseEnd;
                 riseEnd = rising && end>0 ? Mathf.Clamp(end,current.offset,clip.length) : clip.length;
-                state.Speed = rising || Airborne ? 0 : sliding ? (clip.length - current.offset) / duration : current.rate;
+                state.Speed = rising || Airborne || swing ? 0 : sliding ? (clip.length - current.offset) / duration : current.rate;
             }
             finally { restore.Enable(); }
-            envelope.Begin(slot, current.weight, Weight <= 0);
+            peak = swing ? current.weight * art.grapple.swingWeight : current.weight;
+            envelope.Begin(slot, peak, Weight <= 0);
             elapsed = 0;
             attack = fade;
-            peak = current.weight;
             handoff.Begin(++playId, false);
             releaseAt = sliding ? float.PositiveInfinity : current.releaseAt;
             releaseDuration = current.fadeOut;
@@ -309,7 +331,7 @@ namespace ControllerFusion.Samples
                     // Ease off on departure and accelerate through the inverted pose.
                     // Feed the existing source-limited clock, never skip to a frame.
                     var curve = art.flight.tempo;
-                    float tempo = curve.length > 1 ? curve.Evaluate(Mathf.Clamp01(airTime / turnBudget)) : 1;
+                    float tempo = barTempo && curve.length > 1 ? curve.Evaluate(Mathf.Clamp01(airTime / turnBudget)) : 1;
                     eta = Mathf.Max(0, turnBudget - airTime) / Mathf.Clamp(tempo, .4f, 2);
                 }
                 airTime += Time.deltaTime;
@@ -515,6 +537,7 @@ namespace ControllerFusion.Samples
         internal void Reset()
         {
             transferValid = pastTake = false;
+            grapplePose = null;
             turnBudget = 0;
             wasWall = false;
             wallAge = 1;

@@ -48,6 +48,7 @@ flowchart TD
 1. [FusionInput](../../Packages/com.controllerfusion.parkour/Runtime/Input/FusionInput.cs) 把右键和外部输入统一成按住状态，再从前后两帧识别首次按下。动作许可和当前动作由 [PlayerGrapplingState](../../Packages/com.controllerfusion.parkour/Runtime/Character/States/Traversal/PlayerGrapplingState.cs) 检查。
 2. 挂接后保存碰撞体局部坐标。物理步中重新求出世界挂点，检查遮挡与可达距离。[摆荡计算](../../Packages/com.controllerfusion.parkour/Runtime/Motion/GrappleSwing.cs) 返回速度，RigidbodyMotor 统一执行。松手后从现有速度进入腾空状态。
 3. 演示层读取目标和挂点。[手臂解算](../../Assets/ControllerFusion/Samples/Animation/Playback/GroundContact.Grapple.cs) 完成后，[索线](../../Assets/ControllerFusion/Samples/Bootstrap/GrappleLine.cs) 从手腕画到挂点。核心包可以脱离这套表现独立工作。
+4. 松索时，[GrappleFlight](../../Assets/ControllerFusion/Samples/Animation/Playback/GrappleFlight.cs) 读取下一挂点和剩余空间，优先准备重挂或选择下一圈花式。[GroundBlend](../../Assets/ControllerFusion/Samples/Animation/Playback/GroundBlend.cs) 控制片段采样和淡出。再次挂索、接墙或落地会结束这次选姿。
 
 ## 配置的生效时机
 

@@ -17,12 +17,12 @@ namespace ControllerFusion.Samples
 
         // A bar exit joins the same track at the open stride. Let the arm lead while
         // the approach distance, rather than a second clock, times the final step.
-        internal void MeetWall(int side, float reach, float extend, float linkAge)
+        internal void MeetWall(int side, float reach, float extend, float linkAge, float strength)
         {
             if (side == 0 || !art.transfer.Configured) return;
             var style = art.transfer;
             float spread = Mathf.Clamp01(style.release.Evaluate(linkAge));
-            float weight = Mathf.Lerp(spread, 1, reach);
+            float weight = Mathf.Lerp(spread, 1, reach) * strength;
             if (weight <= 0) return;
             TransferPose(side, style.Sample(2 + reach + extend), weight);
         }

@@ -23,6 +23,9 @@ namespace ControllerFusion.Samples
             [InspectorName("蹬墙脚（腿长）")] public Vector3 pushFoot;
         }
 
+        [InspectorName("完整翻转所需飞行时间（秒）"), Range(.8f, 1.4f)] public float flipTime = 1;
+        [InspectorName("翻转后开始迎墙（进度）"), Range(.65f, .95f)] public float openAt = .76f;
+
         [InspectorName("换墙节奏"), Tooltip("横轴为飞行进度，纵轴 0 到 4 分别对应下列五个姿势。")]
         public AnimationCurve timing = new();
         [InspectorName("离杆展体（秒）"), Tooltip("摆出到墙时，前半段展开，后半段由迎墙距离接管。")]
@@ -38,6 +41,12 @@ namespace ControllerFusion.Samples
         public Pose gather;
         [InspectorName("4　下踩接墙")]
         public Pose step;
+
+        // Only a positive duration identifies a wall-to-wall transfer.
+        // Other fast kicks (including bar launches) retain the normal selection.
+        internal bool AllowsTurn(float crossing) => crossing <= 0 || crossing >= flipTime;
+        internal float Arrival(float progress) =>
+            Mathf.SmoothStep(0, 1, Mathf.InverseLerp(openAt, 1, progress));
 
         // A new or incomplete sheet must not aim the hips at the Motor origin.
         internal bool Configured => push.center.y > 0 && drive.center.y > 0 &&

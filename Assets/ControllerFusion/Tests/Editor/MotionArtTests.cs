@@ -40,6 +40,17 @@ namespace ControllerFusion.Tests
         }
 
         [Test]
+        public void LongCrossingsKeepTheTurnUntilTheReceivingStep()
+        {
+            var track = new TransferStyle();
+            Assert.IsTrue(track.AllowsTurn(0));
+            Assert.IsFalse(track.AllowsTurn(.45f));
+            Assert.IsTrue(track.AllowsTurn(1.08f));
+            Assert.AreEqual(0, track.Arrival(.5f));
+            Assert.AreEqual(1, track.Arrival(1));
+        }
+
+        [Test]
         public void TransferStaysContinuousBetweenAuthoredPoses()
         {
             Assert.IsFalse(new TransferStyle().Configured);

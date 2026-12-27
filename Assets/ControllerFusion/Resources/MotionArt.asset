@@ -201,6 +201,8 @@ MonoBehaviour:
     kickLegs: {x: 17, y: 16}
     kickArms: {x: 24, y: 27}
   transfer:
+    flipTime: 1
+    openAt: 0.76
     timing:
       serializedVersion: 2
       m_Curve:
@@ -495,6 +497,10 @@ MonoBehaviour:
     armSweep: 49
     armRate: 825
   grapple:
+    swing: {fileID: 0}
+    swingWeight: 0.54
+    turnSeconds: 0.64
+    landingLead: 0.18
     reachTime: 0.105
     releaseTime: 0.16
     lean: 19

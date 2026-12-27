@@ -68,6 +68,28 @@ namespace ControllerFusion.Samples
             preview.Apply(contact, m.Position);
         }
 
+        // Probe one turn ahead, including the recovery. Recheck from the
+        // actual trajectory before each additional turn, after any air steering.
+        internal bool HasTurnRoom(float seconds)
+        {
+            var m = player.Motion;
+            int layers = player.LayerData.GroundLayer;
+            const float radius = .32f;
+            var feet = m.Position + Vector3.up * (radius + .04f);
+            var from = feet;
+            int steps = Mathf.CeilToInt(seconds / .10f);
+            for (int i = 1; i <= steps; i++)
+            {
+                float t = seconds * i / steps;
+                var to = feet + m.Velocity * t + Physics.gravity * (.5f * t * (t + Time.fixedDeltaTime));
+                var delta = to - from;
+                if (Physics.CapsuleCast(from, from + Vector3.up, radius, delta,
+                    delta.magnitude, layers, QueryTriggerInteraction.Ignore)) return false;
+                from = to;
+            }
+            return true;
+        }
+
         internal float TimeToSurface(LayerMask layers)
         {
             var m = player.Motion;

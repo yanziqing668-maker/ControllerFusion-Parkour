@@ -2,11 +2,28 @@
 
 [返回首页](../../README.md) · [架构图](Architecture.md) · [演示流程](Demo.md)
 
+<a id="wall-and-grapple"></a>
+
+## P9 · 连续换墙与松索翻转
+
+**2026-12-27 · Unity 2022.3.22f1c1**　两段回放来自完整工程的 Game 视图，按正常速度播放。角色根位移仍由 Motor 执行。
+
+| 回放 | 观察位置 | 动作如何衔接 |
+|---|---|---|
+| [连续换墙](wall-relay.webp) | 约 3.4 秒起 | 侧旋、前翻、侧旋，最后蹬向横杆。空中翻转结束前，迎墙姿势逐渐接管手脚。 |
+| [三梁练习](grapple.webp) | 约 3.9 秒起 | 前两次松索优先接下一梁。第三次松索后展体、侧旋、前翻，收身滚入疾跑。 |
+
+**换墙为何丢过翻转**　早期分支把所有指定飞行时间的换墙都交给了跨步姿势。即使角色速度、路线与完赛时间一致，完整翻转也可能消失。现在 [TransferStyle](../../Assets/ControllerFusion/Samples/Animation/Library/TransferStyle.cs) 区分长短飞行，底层片段的防跳变处理放到花式采样之前。横杆摆出时还会根据目标墙距离和当前速度判断能否完成紧凑前翻。
+
+**松索后能翻几圈**　[AirPoseProbe](../../Assets/ControllerFusion/Samples/Animation/Playback/AirPoseProbe.cs) 沿预测抛物线分段扫过胶囊，为下一次翻转和落地预留空间。[GrappleFlight](../../Assets/ControllerFusion/Samples/Animation/Playback/GrappleFlight.cs) 在每圈开始前重新判断。快速重挂可以打断动作，临近地面时直接准备落地。预测只覆盖当前轨迹，突然改变方向或移动障碍仍会影响结果。
+
+本轮交替墙 24.70 秒，随后 F12 空中接力 15.40 秒。复看了正常换墙、快速重挂和临近平台松手，完整工程 EditMode 152/152 通过。全程 I 的数据沿用下方 P8 历史记录。
+
 <a id="grapple"></a>
 
-## 开发记录 · 右键钩索与高速跑
+## P8 · 右键钩索与高速跑
 
-**2026-12-26 · Unity 2022.3.22f1c1**　使用 Input System 虚拟键鼠，画面采样 60 Hz，物理步长 0.02 秒。按 9 进入独立练习，左 Shift 与 W 起跑，三次按住右键并在越过梁下后松开。[完整记录](traces/grapple.csv) 包含 490 帧，[首页动图](grapple.webp) 从第 22 帧开始，按正常速度播放。
+**2026-12-26 · Unity 2022.3.22f1c1**　使用 Input System 虚拟键鼠，画面采样 60 Hz，物理步长 0.02 秒。按 9 进入独立练习，左 Shift 与 W 起跑，三次按住右键并在越过梁下后松开。[完整记录](traces/grapple.csv) 包含 490 帧，[当时的动图](https://github.com/yanziqing668-maker/ControllerFusion-Parkour/blob/9da0edb6663538dbdbb3da50940b56f6c0e88ac6/docs/showcase/grapple.webp) 从第 22 帧开始，按正常速度播放。
 
 | 第一次进入离索腾空的帧 | 前向速度 Z（m/s） | 向上速度 Y（m/s） | 接下来的动作 |
 |---|---:|---:|---|
